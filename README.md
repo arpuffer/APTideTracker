@@ -3,6 +3,59 @@
 One manual run shows weather, two upcoming forecasts, observed water levels and
 today's high and low tides on a Waveshare 7.5-inch V2 monochrome panel.
 
+## Optional USB serial console on the Pi Zero W
+
+Use this to keep a terminal open while Wi-Fi setup switches networks. From
+the checkout on the Pi, run `sudo ./usb_console.sh -enable` and then
+`sudo reboot`. The USB data port will operate as a serial device. Disconnect
+USB keyboards and disable any other USB gadget using that port first.
+
+### Connect from Ubuntu on WSL 2
+
+Connect the Pi's **USB** port to the Windows PC using a data cable. The
+**PWR IN** port carries power only. Keep Ubuntu open while attaching USB.
+
+In **Windows PowerShell as Administrator**, install usbipd-win if needed.
+Reopen PowerShell after installation if the command isn't found.
+
+```powershell
+winget install --interactive --exact dorssel.usbipd-win
+usbipd list
+```
+
+Identify the Pi's USB serial device. Replace the example bus ID `4-4` below
+with its actual ID. Share it once from **Administrator PowerShell**.
+
+```powershell
+usbipd bind --busid 4-4
+```
+
+Attach from **Windows PowerShell**. Repeat after USB disconnects or WSL restarts.
+
+```powershell
+usbipd attach --wsl --busid 4-4
+```
+
+In **Ubuntu on WSL**, install the terminal tools once and use the actual
+device number shown by `ls`.
+
+```sh
+sudo apt update
+sudo apt install picocom usbutils
+lsusb
+ls /dev/ttyACM*
+sudo picocom -b 115200 /dev/ttyACM0
+```
+
+Press Enter and log in with your Pi credentials. Run `sudo aptidetracker --setup`
+at the Pi prompt. To exit, log out of the Pi, then press Ctrl+A followed by Ctrl+X.
+To release the device to Windows, run `usbipd detach --busid 4-4` in PowerShell.
+See [Microsoft's WSL USB guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
+
+To undo, run `sudo ./usb_console.sh -disable` on the Pi and reboot.
+The script operates independently of app installation and purge. Disable
+it separately if you want to restore USB host operation.
+
 ## Install and run on the Pi
 
 Use a Pi Zero W with Raspberry Pi OS Bookworm or newer, NetworkManager managing

@@ -38,6 +38,16 @@ See [README.md](README.md) for installation and invocation.
   A failed data source produces one error screen and a nonzero exit.
 - The bundled Waveshare driver bounds busy-pin polls and powers down on exhaustion.
 
+## Optional USB console
+
+Run `sudo ./usb_console.sh -enable` or `-disable` from the checkout on
+the Pi Zero W, then reboot. This enables or disables serial-getty@ttyGS0,
+manages its own modules-load.d file and adds a marked dwc2 overlay only if
+needed. Independent of installation and purge. Check USB attachment through usbipd-win
+and /dev/ttyACM enumeration in Ubuntu on WSL 2,
+normal Pi login, continued access through Wi-Fi setup and removal after reboot
+on physical hardware. Local checks use simulated boot files and systemctl.
+
 ## Optional Wi-Fi recovery
 
 Run `install_mitigations.py` separately as described in README.md. It schedules
