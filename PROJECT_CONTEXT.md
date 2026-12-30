@@ -13,6 +13,11 @@ See [README.md](README.md) for installation and invocation.
 
 - `install.sh` installs OS packages, code under `/opt/aptidetracker` and the
   `aptidetracker` launcher under `/usr/local/bin`. It never starts the tracker.
+- `uninstall.sh --purge` runs `maintenance.py` under the installation lock.
+  It removes generated NetworkManager profiles by filename, UUID and ID, the
+  launcher, app and private settings. APT additions are recorded across installs.
+  Purge checks the simulated plan for collateral changes and keeps APT confirmation.
+  Older installs have no package record. Use `--keep-packages` to skip APT.
 - `runtime.py` selects `/etc/aptidetracker/config.json` when installed and
   adjacent JSON in a checkout. All entry points use the same reader. A directory
   lock excludes concurrent setup and refresh processes sharing that directory.
@@ -74,6 +79,9 @@ service should not reset another service's failure history.
 The WSL unittest suite uses temporary JSON, mocked networking and display hardware,
 synthetic API responses, in-memory drawing and staged installs. It covers settings
 preservation, retry, client selection, error exits, lock contention and panel sleep.
+Staged purge tests exercise duplicate and
+unloaded profiles, package tracking, collateral removal checks and active locks.
+Live APT and NetworkManager removal still need Pi verification.
 The Windows handoff reported earlier simulated QR decoding. Current physical QR
 scanning, NetworkManager, live APIs and panel behavior remain unverified.
 

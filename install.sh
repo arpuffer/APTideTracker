@@ -14,8 +14,8 @@ else
         exit 1
     }
     apt-get update
-    apt-get install -y dnsmasq-base iw python3-qrcode python3-pil python3-requests \
-        fonts-dejavu-core python3-spidev python3-gpiozero
+    install -d -m 700 /etc/aptidetracker
+    /usr/bin/python3 -IB maintenance.py --install-packages
     /usr/bin/python3 -c 'import qrcode, requests, spidev, gpiozero; from PIL import Image, ImageFont; ImageFont.truetype("DejaVuSans.ttf", 16); Image.Resampling.NEAREST'
     if [ ! -e /dev/spidev0.0 ]; then
         echo "Enable SPI in sudo raspi-config before using the display." >&2
@@ -26,7 +26,8 @@ app=$prefix/opt/aptidetracker
 etc=$prefix/etc/aptidetracker
 install -d -m 755 "$app" "$app/lib/waveshare_epd" "$app/images/icon" "$prefix/usr/local/bin"
 install -d -m 700 "$etc"
-install -m 644 runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
+install -m 755 uninstall.sh "$app/"
+install -m 644 maintenance.py runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
 install -m 644 lib/waveshare_epd/*.py lib/waveshare_epd/*.so "$app/lib/waveshare_epd/"
 install -m 644 images/icon/*.png "$app/images/icon/"
 # Never copy a developer's credentials or overwrite a configured installation.

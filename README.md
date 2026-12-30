@@ -47,6 +47,30 @@ without the panel, run `sudo python3 /opt/aptidetracker/setup_wifi.py` locally.
 Leave the key blank to retain a saved key. Wi-Fi credentials stay in NetworkManager.
 No service, boot hook, scheduled job or automatic outage recovery is installed.
 
+## Complete purge on the Pi
+
+Stop any active tracker or setup process first. **Use a local console. Removing
+the home Wi-Fi profile can disconnect SSH.** From this checkout run
+
+```sh
+sudo ./uninstall.sh --purge
+```
+
+For installations made with this version you can also run
+`sudo /opt/aptidetracker/uninstall.sh --purge` without the checkout.
+
+This removes the launcher, installed application, private settings (including
+the API key), and matching Tide Tracker home and hotspot profiles. It leaves
+the source checkout alone. The installer records packages added during its
+APT transaction in `/etc/aptidetracker/added-packages` across reinstalls.
+Review the APT prompt before confirming. Purge stops if APT plans to change
+other packages. Older installs lack this history, so their packages stay in
+place. Renamed or moved NetworkManager profiles may require manual cleanup.
+
+To remove the application, configuration and Wi-Fi profiles while retaining
+all packages, run `sudo ./uninstall.sh --purge --keep-packages`. This also
+removes the package history.
+
 ## Offline checks in WSL
 
 With Python 3, DejaVu Sans and dependencies from requirements.txt available, run
