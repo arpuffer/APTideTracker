@@ -13,6 +13,9 @@ See [README.md](README.md) for installation and invocation.
 
 - `install.sh` installs OS packages, code under `/opt/aptidetracker` and the
   `aptidetracker` launcher under `/usr/local/bin`. It never starts the tracker.
+  If `/dev/spidev0.0` is missing, a live install runs `raspi-config nonint do_spi 0`
+  and advises a reboot if needed. Staged installs skip SPI. Purge leaves SPI enabled.
+  Verify activation and persistence across a reboot on the Pi.
 - `uninstall.sh --purge` runs `maintenance.py` under the installation lock.
   It removes generated NetworkManager profiles by filename, UUID and ID, the
   launcher, app and private settings. APT additions are recorded across installs.
@@ -99,7 +102,7 @@ scanning, NetworkManager, live APIs and panel behavior remain unverified.
 
 Use a local console or independent connection. Stop any scheduled display writes
 during testing. Back up the Pi's configuration privately before submitting changes.
-Verify SPI is enabled, NetworkManager manages `wlan0` and the bundled driver can
+Verify NetworkManager manages `wlan0` and the bundled driver can
 access the panel. The following assumes Raspberry Pi OS with NetworkManager and
 internet access for installation.
 
@@ -108,6 +111,8 @@ internet access for installation.
 systemctl is-active NetworkManager
 nmcli device status
 sudo ./install.sh
+# If prompted, reboot and reconnect before continuing.
+ls -l /dev/spidev0.0
 sudo aptidetracker
 ```
 

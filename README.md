@@ -6,8 +6,8 @@ today's high and low tides on a Waveshare 7.5-inch V2 monochrome panel.
 ## Install and run on the Pi
 
 Use a Pi Zero W with Raspberry Pi OS Bookworm or newer, NetworkManager managing
-`wlan0`, SPI enabled and the Pi time zone set to the NOAA station's local time.
-Set the Wi-Fi country and enable SPI with `sudo raspi-config` if needed. Have
+`wlan0` and the Pi time zone set to the NOAA station's local time.
+Set the Wi-Fi country with `sudo raspi-config` if needed. Have
 internet access for package installation. Stop any old tracker cron job first.
 
 **Use a local console or independent connection. Setup takes over Wi-Fi and can
@@ -15,6 +15,14 @@ disconnect SSH.** From the repository root on the Pi, run
 
 ```sh
 sudo ./install.sh
+```
+
+If `/dev/spidev0.0` is missing, the installer enables SPI with `raspi-config`.
+If prompted, run `sudo reboot` and reconnect. Verify the device exists before
+starting setup. Purging the application leaves this system-wide setting intact.
+
+```sh
+ls -l /dev/spidev0.0
 sudo aptidetracker
 ```
 

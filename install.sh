@@ -17,9 +17,6 @@ else
     install -d -m 700 /etc/aptidetracker
     /usr/bin/python3 -IB maintenance.py --install-packages
     /usr/bin/python3 -c 'import qrcode, requests, spidev, gpiozero; from PIL import Image, ImageFont; ImageFont.truetype("DejaVuSans.ttf", 16); Image.Resampling.NEAREST'
-    if [ ! -e /dev/spidev0.0 ]; then
-        echo "Enable SPI in sudo raspi-config before using the display." >&2
-    fi
 fi
 
 app=$prefix/opt/aptidetracker
@@ -36,3 +33,21 @@ if [ ! -e "$etc/config.json" ] && [ ! -L "$etc/config.json" ]; then
 fi
 install -m 755 aptidetracker "$prefix/usr/local/bin/aptidetracker"
 echo "Installed in $app. No setup or refresh was started."
+
+# Staging must never change the host's boot configuration.
+if [ -z "$prefix" ] && [ ! -e /dev/spidev0.0 ]; then
+    if ! command -v raspi-config >/dev/null 2>&1; then
+        echo "SPI unavailable. Install raspi-config and rerun this installer." >&2
+        exit 1
+    fi
+    echo "Enabling SPI for the Waveshare display..."
+    if ! raspi-config nonint do_spi 0; then
+        echo "Could not enable SPI. Check Interface Options in sudo raspi-config." >&2
+        exit 1
+    fi
+    if [ ! -e /dev/spidev0.0 ]; then
+        echo "Run sudo reboot before setup, then verify with ls -l /dev/spidev0.0"
+    else
+        echo "SPI is ready."
+    fi
+fi
