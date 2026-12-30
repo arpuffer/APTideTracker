@@ -112,13 +112,13 @@ def remove(root):
 def main():
     """Validate prerequisites without running the connectivity check."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--user", default="sagatide", help="Cron account (default sagatide)")
+    parser.add_argument("--user", default="root", help="Cron account (default root)")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--dry-run", action="store_true", help="Show intended schedule only")
     actions.add_argument("--uninstall", action="store_true", help="Remove the watchdog only")
     args = parser.parse_args()
-    if not re.fullmatch(USER, args.user) or args.user == "root":
-        parser.error("Choose an unprivileged Pi account.")
+    if not re.fullmatch(USER, args.user):
+        parser.error("Invalid Pi account name.")
     if args.dry_run:
         print(schedule(args.user), end="")
         return
@@ -132,8 +132,8 @@ def main():
         account = pwd.getpwnam(args.user)
     except KeyError:
         parser.error("Account missing. Specify --user.")
-    if not account.pw_uid:
-        parser.error("Use an unprivileged account.")
+    if not account.pw_uid and args.user != "root":
+        parser.error("Use root explicitly for UID 0.")
     for tool in ("crontab", "nmcli", "ping", "logger", "systemctl"):
         if not shutil.which(tool):
             parser.error(f"Missing required command {tool}.")
@@ -141,7 +141,8 @@ def main():
         if subprocess.run(["systemctl", "is-active", "--quiet", service]).returncode:
             parser.error(f"Start {service} first.")
     install(root, args.user)
-    print("Verify the cron account has permission to reconnect wlan0 without a prompt.")
+    if args.user != "root":
+        print("Verify the cron account has permission to reconnect wlan0 without a prompt.")
 
 
 if __name__ == "__main__":

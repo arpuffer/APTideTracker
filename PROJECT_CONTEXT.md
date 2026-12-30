@@ -38,7 +38,7 @@ See [README.md](README.md) for installation and invocation.
 ## Optional Wi-Fi recovery
 
 Run `install_mitigations.py` separately as described in README.md. It schedules
-only the two-hour ping and reconnect check, by default as sagatide. It skips
+only the two-hour ping and reconnect check, by default as root. It skips
 the setup profile and rechecks before changing wlan0. The watchdog has no
 application failure history. Updated purge and standalone removal recognize
 the managed script and cron entry. Existing custom files are preserved.

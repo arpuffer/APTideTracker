@@ -81,3 +81,9 @@ fi'''
             wifi.install(self.root, "sagatide")
         wifi.remove(self.root)
         self.assertEqual(self.check.read_text(), "custom")
+
+    def test_default(self):
+        """Preview uses root without touching the Pi."""
+        with patch("sys.argv", ["install_mitigations.py", "--dry-run"]), patch("builtins.print") as out:
+            wifi.main()
+            out.assert_called_once_with(wifi.schedule("root"), end="")

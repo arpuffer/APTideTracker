@@ -50,20 +50,18 @@ The main installer leaves scheduling disabled.
 ## Optional Wi-Fi recovery on the Pi
 
 Use a local console. A reconnect can interrupt SSH. With cron and NetworkManager
-active and ping installed, run these commands from the repository root. Substitute
-your Pi account if it differs from `sagatide`.
+active and ping installed, run these commands from the repository root.
 
 ```sh
 python3 install_mitigations.py --dry-run
-sudo python3 install_mitigations.py --user sagatide
+sudo python3 install_mitigations.py
 ```
 
 The preview prints the proposed schedule only. Installation does not run the
 check. The installer is also available in `/opt/aptidetracker` after installing
 this version. It preserves existing user crontabs and refuses to replace a
-different script. Check the cron account's NetworkManager permissions with
-`sudo -u sagatide nmcli general permissions`. Network control must work without
-an interactive prompt. Verify that on the Pi before relying on recovery.
+different script. The watchdog defaults to root. Use `--user sagatide` to
+select a different account with permission to reconnect without prompting.
 
 At minute zero of every even local hour, `/etc/cron.d/aptidetracker-wifi`
 runs `/usr/local/bin/wifi-check.sh`. It skips the setup hotspot. If both pings
