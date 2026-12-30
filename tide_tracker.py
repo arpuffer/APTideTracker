@@ -61,8 +61,7 @@ def write_to_screen(image, epd):
     if DRY_RUN:
         h_image.show()
     else:
-        epd.init()
-        epd.Clear()
+        epd.init_fast()
         epd.display(epd.getbuffer(h_image))
         epd.sleep() # Put screen to sleep to prevent damage
 
