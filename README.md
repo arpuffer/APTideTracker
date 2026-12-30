@@ -45,7 +45,36 @@ sudo aptidetracker --setup --console  # Print setup details instead of QR screen
 Console mode still uses the panel for the final refresh. To test only networking
 without the panel, run `sudo python3 /opt/aptidetracker/setup_wifi.py` locally.
 Leave the key blank to retain a saved key. Wi-Fi credentials stay in NetworkManager.
-No service, boot hook, scheduled job or automatic outage recovery is installed.
+The main installer leaves scheduling disabled.
+
+## Optional Wi-Fi recovery on the Pi
+
+Use a local console. A reconnect can interrupt SSH. With cron and NetworkManager
+active and ping installed, run these commands from the repository root. Substitute
+your Pi account if it differs from `sagatide`.
+
+```sh
+python3 install_mitigations.py --dry-run
+sudo python3 install_mitigations.py --user sagatide
+```
+
+The preview prints the proposed schedule only. Installation does not run the
+check. The installer is also available in `/opt/aptidetracker` after installing
+this version. It preserves existing user crontabs and refuses to replace a
+different script. Check the cron account's NetworkManager permissions with
+`sudo -u sagatide nmcli general permissions`. Network control must work without
+an interactive prompt. Verify that on the Pi before relying on recovery.
+
+At minute zero of every even local hour, `/etc/cron.d/aptidetracker-wifi`
+runs `/usr/local/bin/wifi-check.sh`. It skips the setup hotspot. If both pings
+to 8.8.8.8 go unanswered, it logs the failure, disconnects wlan0, waits two
+seconds and reconnects with NetworkManager. Blocked ICMP or an upstream outage
+can trigger a reset even with healthy Wi-Fi. Check `journalctl -t wifi-check`
+for recovery messages. This never schedules the tracker or launches setup.
+
+Remove just this watchdog with `sudo python3 install_mitigations.py --uninstall`.
+The updated full purge also removes its unmodified files. An older installed
+uninstaller lacks that integration, so use the updated checkout for removal.
 
 ## Complete purge on the Pi
 

@@ -6,7 +6,7 @@ The device shows local weather, forecasts, a tide graph and high/low tide times
 on e-paper. The immediate task is to test onboarding on a real Pi Zero W.
 
 The original Windows handoff was based on eb8ed74. The WSL branch
-`develop-gpt` started from 6b488b1. This iteration is manual only.
+`develop-gpt` started from 6b488b1. Tracker refreshes remain manual. Wi-Fi recovery is opt-in.
 See [README.md](README.md) for installation and invocation.
 
 ## Current code
@@ -34,6 +34,17 @@ See [README.md](README.md) for installation and invocation.
   screen. It draws measured levels including negatives and uses configured units.
   A failed data source produces one error screen and a nonzero exit.
 - The bundled Waveshare driver bounds busy-pin polls and powers down on exhaustion.
+
+## Optional Wi-Fi recovery
+
+Run `install_mitigations.py` separately as described in README.md. It schedules
+only the two-hour ping and reconnect check, by default as sagatide. It skips
+the setup profile and rechecks before changing wlan0. The watchdog has no
+application failure history. Updated purge and standalone removal recognize
+the managed script and cron entry. Existing custom files are preserved.
+Offline tests cover simulated shell commands, duplicate schedules and removal.
+Verify cron execution, noninteractive NetworkManager permissions, hotspot
+protection and actual reconnection on the Pi using a local console.
 
 ## Setup flow implemented in the script
 
@@ -69,8 +80,7 @@ See [README.md](README.md) for installation and invocation.
 
 ## Deferred until after manual testing
 
-No timers, scheduling, startup integration or persistent failure state in this
-iteration. Future work includes automatic startup and setup after 12 continuous
+No scheduled tracker refresh, startup integration or persistent failure state. Future work includes automatic startup and setup after 12 continuous
 hours of unresolved Wi-Fi, internet, tide or weather failure. Recovery of one
 service should not reset another service's failure history.
 

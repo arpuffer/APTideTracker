@@ -6,7 +6,13 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from uuid import UUID
+
+# The installer and uninstaller run Python in isolated mode.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import install_mitigations
 
 ROOT = Path("/")
 PACKAGES = ("dnsmasq-base", "iw", "python3-qrcode", "python3-pil", "python3-requests",
@@ -90,6 +96,7 @@ def purge(root, keep_packages=False):
     if folder.is_symlink() or app.is_symlink():
         raise SystemExit("Refusing to remove a symlinked installation.")
     if not (folder.exists() or app.exists() or launcher.exists()):
+        install_mitigations.remove(root)
         print("Tide Tracker is already absent.")
         return
     folder.mkdir(mode=0o700, exist_ok=True)
@@ -108,6 +115,7 @@ def purge(root, keep_packages=False):
             purge_packages(folder)
         elif not recorded(folder):
             print("No package history available. Leaving system packages installed.")
+        install_mitigations.remove(root)
         for uid, path in owned:
             if uid in loaded:
                 subprocess.run(["nmcli", "connection", "delete", "uuid", uid], check=True)
