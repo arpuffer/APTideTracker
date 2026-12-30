@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd /opt/aptidetracker
+exec /usr/bin/python3 -Es run_once.py "$@"

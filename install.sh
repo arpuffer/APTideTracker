@@ -1,0 +1,37 @@
+#!/bin/sh
+# Run with sudo on Raspberry Pi OS. --stage copies files only for local tests.
+set -eu
+cd "$(dirname "$0")"
+prefix=
+if [ "$#" -eq 2 ] && [ "$1" = --stage ] && [ -n "$2" ] && [ "$2" != / ]; then
+    prefix=$2
+elif [ "$#" -ne 0 ] || [ "$(id -u)" -ne 0 ]; then
+    echo "Usage: sudo ./install.sh" >&2
+    exit 1
+else
+    systemctl is-active --quiet NetworkManager || {
+        echo "NetworkManager must already manage wlan0." >&2
+        exit 1
+    }
+    apt-get update
+    apt-get install -y dnsmasq-base iw python3-qrcode python3-pil python3-requests \
+        fonts-dejavu-core python3-spidev python3-gpiozero
+    /usr/bin/python3 -c 'import qrcode, requests, spidev, gpiozero; from PIL import Image, ImageFont; ImageFont.truetype("DejaVuSans.ttf", 16); Image.Resampling.NEAREST'
+    if [ ! -e /dev/spidev0.0 ]; then
+        echo "Enable SPI in sudo raspi-config before using the display." >&2
+    fi
+fi
+
+app=$prefix/opt/aptidetracker
+etc=$prefix/etc/aptidetracker
+install -d -m 755 "$app" "$app/lib/waveshare_epd" "$app/images/icon" "$prefix/usr/local/bin"
+install -d -m 700 "$etc"
+install -m 644 runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
+install -m 644 lib/waveshare_epd/*.py lib/waveshare_epd/*.so "$app/lib/waveshare_epd/"
+install -m 644 images/icon/*.png "$app/images/icon/"
+# Never copy a developer's credentials or overwrite a configured installation.
+if [ ! -e "$etc/config.json" ] && [ ! -L "$etc/config.json" ]; then
+    (umask 077; printf '{}\n' > "$etc/config.json")
+fi
+install -m 755 aptidetracker "$prefix/usr/local/bin/aptidetracker"
+echo "Installed in $app. No setup or refresh was started."

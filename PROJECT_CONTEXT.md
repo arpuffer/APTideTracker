@@ -1,0 +1,110 @@
+# Tide Tracker Pi handoff
+
+## Where development stands
+
+The device shows local weather, forecasts, a tide graph and high/low tide times
+on e-paper. The immediate task is to test onboarding on a real Pi Zero W.
+
+The original Windows handoff was based on eb8ed74. The WSL branch
+`develop-gpt` started from 6b488b1. This iteration is manual only.
+See [README.md](README.md) for installation and invocation.
+
+## Current code
+
+- `install.sh` installs OS packages, code under `/opt/aptidetracker` and the
+  `aptidetracker` launcher under `/usr/local/bin`. It never starts the tracker.
+- `runtime.py` selects `/etc/aptidetracker/config.json` when installed and
+  adjacent JSON in a checkout. All entry points use the same reader. A directory
+  lock excludes concurrent setup and refresh processes sharing that directory.
+  Do not run an old checkout alongside the installation.
+- `run_once.py` opens setup on missing or incomplete settings or with
+  `--setup`. Invalid JSON stops the run without overwriting it. After setup,
+  the launcher runs the tracker once. `--console` suppresses setup QR screens.
+- `setup_wifi.py` remains usable independently with optional `--display`.
+  It does not start the tracker when invoked directly.
+- `weather_tides_api.py` uses Requests directly for OpenWeather and NOAA CO-OPS.
+  Set the Pi time zone to match the station. A populated config cannot prove
+  NetworkManager has a working profile. Use `--setup` to replace credentials.
+- `tide_tracker.py` uses Pillow, DejaVu Sans and images/icon for the 800 × 480
+  screen. It draws measured levels including negatives and uses configured units.
+  A failed data source produces one error screen and a nonzero exit.
+- The bundled Waveshare driver bounds busy-pin polls and powers down on exhaustion.
+
+## Setup flow implemented in the script
+
+1. Create a password-protected 2.4 GHz access point named `TideTracker-Setup`
+   with a fresh password. NetworkManager supplies shared IPv4 networking.
+   The HTTP server listens on `wlan0` at `http://10.42.0.1:8080/`.
+2. The first screen says “Please connect to Tide Tracker via Wifi” and shows
+   the Wi-Fi join QR, SSID and password.
+3. Poll `iw dev wlan0 station dump` for clients. The second screen says
+   “Connected to [device ID]” and shows a QR for the configuration URL.
+   The ID is the client's Wi-Fi MAC address, which may be randomized.
+   Keep the current client while it remains connected. Return to the first
+   screen when the last client leaves.
+4. The phone opens the URL by scanning the second QR or entering it manually.
+   The form accepts a home SSID and WPA2 passphrase plus the settings below.
+5. After validation, close the web server and try the home network. If activation
+   fails, remove the failed profile and restore setup. If it succeeds, enable
+   autoconnect, atomically replace the JSON file, remove the temporary hotspot
+   and clear the setup display. Successful activation alone does not verify
+   internet access, API credentials or tide and weather retrieval.
+
+## Configuration contract
+
+| JSON key | Behavior |
+| --- | --- |
+| `location_name` | Display label. |
+| `latitude`, `longitude` | Strings validated within ±90 and ±180 degrees respectively. |
+| `noaa_station_id` | Preserve as a string, including leading zeros. |
+| `openweather_api_key` | Required on first setup. Leave blank to retain a saved key. |
+| `units` | `imperial` or `metric`. |
+| `noaa_user_agent` | Editable and saved. Sent as the NOAA HTTP User-Agent. Use printable ASCII. |
+| `dry_run` | Optional boolean, defaults to false. Hidden and preserved during setup. |
+
+## Deferred until after manual testing
+
+No timers, scheduling, startup integration or persistent failure state in this
+iteration. Future work includes automatic startup and setup after 12 continuous
+hours of unresolved Wi-Fi, internet, tide or weather failure. Recovery of one
+service should not reset another service's failure history.
+
+## Verification and next steps
+
+The WSL unittest suite uses temporary JSON, mocked networking and display hardware,
+synthetic API responses, in-memory drawing and staged installs. It covers settings
+preservation, retry, client selection, error exits, lock contention and panel sleep.
+The Windows handoff reported earlier simulated QR decoding. Current physical QR
+scanning, NetworkManager, live APIs and panel behavior remain unverified.
+
+### Raspberry Pi checklist
+
+Use a local console or independent connection. Stop any scheduled display writes
+during testing. Back up the Pi's configuration privately before submitting changes.
+Verify SPI is enabled, NetworkManager manages `wlan0` and the bundled driver can
+access the panel. The following assumes Raspberry Pi OS with NetworkManager and
+internet access for installation.
+
+```sh
+# Run on the Pi from the repository root.
+systemctl is-active NetworkManager
+nmcli device status
+sudo ./install.sh
+sudo aptidetracker
+```
+
+1. Scan the first QR from a phone. Stay connected even if the phone warns
+   that internet is unavailable. Confirm the second screen appears before
+   opening the page.
+2. Disconnect and reconnect. Check both transitions and scan the second QR.
+3. Submit an invalid latitude. Confirm the form rejects it without dropping Wi-Fi.
+4. Try a wrong home password. Verify the hotspot returns and the previous JSON
+   remains intact. Rejoin the hotspot and reload the page.
+5. Submit valid settings for a 2.4 GHz network. Check the saved configuration
+   without printing secrets. Reboot and verify automatic Wi-Fi reconnection.
+6. Run `sudo aptidetracker` again and verify live weather, tide data
+   and the physical display. Check whether repeated setup leaves duplicate
+   home profiles in NetworkManager.
+
+For troubleshooting, run `sudo journalctl -fu NetworkManager` in a second console.
+To isolate networking from display problems, run `sudo python3 /opt/aptidetracker/setup_wifi.py` and use the credentials printed on the Pi console.

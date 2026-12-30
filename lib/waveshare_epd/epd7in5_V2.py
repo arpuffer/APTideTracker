@@ -83,15 +83,16 @@ class EPD:
         epdconfig.digital_write(self.cs_pin, 1)
 
     def ReadBusy(self):
-        logger.debug("e-Paper busy")
-        self.send_command(0x71)
-        busy = epdconfig.digital_read(self.busy_pin)
-        while(busy == 0):
+        """Bound polling so a disconnected panel cannot stall a one-shot run."""
+        for _ in range(3000):
             self.send_command(0x71)
-            busy = epdconfig.digital_read(self.busy_pin)
-        epdconfig.delay_ms(20)
-        logger.debug("e-Paper busy release")
-        
+            if epdconfig.digital_read(self.busy_pin):
+                epdconfig.delay_ms(20)
+                return
+            epdconfig.delay_ms(10)
+        epdconfig.module_exit()
+        raise TimeoutError("e-Paper busy pin did not release")
+
     def init(self):
         if (epdconfig.module_init() != 0):
             return -1
