@@ -11,6 +11,11 @@ See [README.md](README.md) for installation and invocation.
 
 ## Current code
 
+The [checkout layout](docs/layout.md) separates application modules, scripts,
+tests and assets. The Pi installation layout remains unchanged. Local settings
+belong in the checkout root. Use `config.example.json` as the blank template.
+Confirm `git check-ignore config.json` succeeds before adding real credentials.
+
 - `install.sh` installs OS packages, code under `/opt/aptidetracker` and the
   `aptidetracker` launcher under `/usr/local/bin`. It never starts the tracker.
   If `/dev/spidev0.0` is missing, a live install runs `raspi-config nonint do_spi 0`
@@ -22,7 +27,7 @@ See [README.md](README.md) for installation and invocation.
   Purge checks the simulated plan for collateral changes and keeps APT confirmation.
   Older installs have no package record. Use `--keep-packages` to skip APT.
 - `runtime.py` selects `/etc/aptidetracker/config.json` when installed and
-  adjacent JSON in a checkout. All entry points use the same reader. A directory
+  root-level `config.json` in a checkout. All entry points use the same reader. A directory
   lock excludes concurrent setup and refresh processes sharing that directory.
   Do not run an old checkout alongside the installation.
 - `run_once.py` opens setup on missing or incomplete settings or with
@@ -42,7 +47,7 @@ See [README.md](README.md) for installation and invocation.
 - `weather_tides_api.py` uses Requests directly for OpenWeather and NOAA CO-OPS.
   Set the Pi time zone to match the station. A populated config cannot prove
   NetworkManager has a working profile. Use `--setup` to replace credentials.
-- `tide_tracker.py` uses Pillow, DejaVu Sans and images/icon for the 800 × 480
+- `tide_tracker.py` uses Pillow, DejaVu Sans and assets/icons for the 800 × 480
   screen. The chart spans six hours of observations and 18 hours of six-minute
   NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
   Both series use the same MLLW scale. Chart requests use UTC and labels use
@@ -53,7 +58,7 @@ See [README.md](README.md) for installation and invocation.
 
 ## Optional USB console
 
-Run `sudo ./usb_console.sh -enable` or `-disable` from the checkout on
+Run `sudo ./scripts/usb_console.sh -enable` or `-disable` from the checkout on
 the Pi Zero 2 W, then reboot. This enables or disables serial-getty@ttyGS0,
 manages its own modules-load.d file and adds a marked dwc2 overlay only if
 needed. The script is independent of installation and purge.
@@ -66,7 +71,7 @@ on the Pi.
 
 ## Optional Wi-Fi recovery
 
-Run `install_mitigations.py` separately as described in README.md. It schedules
+Run `scripts/install_mitigations.py` separately as described in README.md. It schedules
 only the two-hour ping and reconnect check, by default as root. It skips
 the setup profile and rechecks before changing wlan0. The watchdog has no
 application failure history. Updated purge and standalone removal recognize

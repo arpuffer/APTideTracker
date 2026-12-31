@@ -8,7 +8,7 @@ and 18 hours of predicted tides to its right. Times use the Pi's local clock.
 ## Optional USB serial console on the Pi Zero 2 W
 
 Use this to keep a terminal open while Wi-Fi setup switches networks. From
-the checkout on the Pi, run `sudo ./usb_console.sh -enable` and then
+the checkout on the Pi, run `sudo ./scripts/usb_console.sh -enable` and then
 `sudo reboot`. The USB data port will operate as a serial device. Disconnect
 USB keyboards and disable any other USB gadget using that port first.
 
@@ -25,7 +25,7 @@ USB keyboards and disable any other USB gadget using that port first.
 4. Select **Open**, press Enter and log in with your Pi credentials.
    Run `sudo aptidetracker --setup` at the Pi prompt to test onboarding.
 
-To undo, run `sudo ./usb_console.sh -disable` on the Pi and reboot.
+To undo, run `sudo ./scripts/usb_console.sh -disable` on the Pi and reboot.
 The script operates independently of app installation and purge. Disable
 it separately if you want to restore USB host operation.
 
@@ -115,8 +115,8 @@ Use a local console. A reconnect can interrupt SSH. With cron and NetworkManager
 active and ping installed, run these commands from the repository root.
 
 ```sh
-python3 install_mitigations.py --dry-run
-sudo python3 install_mitigations.py
+python3 scripts/install_mitigations.py --dry-run
+sudo python3 scripts/install_mitigations.py
 ```
 
 The preview prints the proposed schedule only. Installation does not run the
@@ -132,7 +132,7 @@ seconds and reconnects with NetworkManager. Blocked ICMP or an upstream outage
 can trigger a reset even with healthy Wi-Fi. Check `journalctl -t wifi-check`
 for recovery messages. This never schedules the tracker or launches setup.
 
-Remove just this watchdog with `sudo python3 install_mitigations.py --uninstall`.
+Remove just this watchdog with `sudo python3 scripts/install_mitigations.py --uninstall`.
 The updated full purge also removes its unmodified files. An older installed
 uninstaller lacks that integration, so use the updated checkout for removal.
 
@@ -159,6 +159,20 @@ place. Renamed or moved NetworkManager profiles may require manual cleanup.
 To remove the application, configuration and Wi-Fi profiles while retaining
 all packages, run `sudo ./uninstall.sh --purge --keep-packages`. This also
 removes the package history.
+
+## Local development
+
+See the [repository layout](docs/layout.md). The Pi installer never copies
+local settings. For a fresh checkout, create a private development config
+from the template if needed. The command preserves an existing file.
+
+```sh
+test -e config.json || install -m 600 config.example.json config.json
+git check-ignore -v config.json
+```
+
+Only enter credentials if Git confirms the file is ignored. The example enables
+`dry_run` for the tracker. API requests and Wi-Fi setup can still run.
 
 ## Offline checks in WSL
 

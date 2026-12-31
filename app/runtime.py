@@ -6,7 +6,9 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+MODULE_DIR = Path(__file__).resolve().parent
+ROOT = MODULE_DIR.parent if MODULE_DIR.name == "app" else MODULE_DIR
+ICONS = ROOT / "assets/icons" if MODULE_DIR.name == "app" else ROOT / "images/icon"
 INSTALLED = ROOT == Path("/opt/aptidetracker")
 CONFIG = (Path("/etc/aptidetracker") if INSTALLED else ROOT) / "config.json"
 

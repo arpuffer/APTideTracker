@@ -15,7 +15,7 @@ else
     }
     apt-get update
     install -d -m 700 /etc/aptidetracker
-    /usr/bin/python3 -IB maintenance.py --install-packages
+    /usr/bin/python3 -IB scripts/maintenance.py --install-packages
     /usr/bin/python3 -c 'import qrcode, requests, spidev, gpiozero; from PIL import Image, ImageFont; ImageFont.truetype("DejaVuSans.ttf", 16); Image.Resampling.NEAREST'
 fi
 
@@ -23,15 +23,15 @@ app=$prefix/opt/aptidetracker
 etc=$prefix/etc/aptidetracker
 install -d -m 755 "$app" "$app/lib/waveshare_epd" "$app/images/icon" "$prefix/usr/local/bin"
 install -d -m 700 "$etc" "$prefix/var/log/aptidetracker"
-install -m 755 uninstall.sh install_mitigations.py "$app/"
-install -m 644 maintenance.py api_log.py runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
+install -m 755 uninstall.sh scripts/install_mitigations.py "$app/"
+install -m 644 scripts/maintenance.py app/api_log.py app/runtime.py app/run_once.py app/setup_wifi.py app/tide_tracker.py app/weather_tides_api.py LICENSE "$app/"
 install -m 644 lib/waveshare_epd/*.py lib/waveshare_epd/*.so "$app/lib/waveshare_epd/"
-install -m 644 images/icon/*.png "$app/images/icon/"
+install -m 644 assets/icons/*.png "$app/images/icon/"
 # Never copy a developer's credentials or overwrite a configured installation.
 if [ ! -e "$etc/config.json" ] && [ ! -L "$etc/config.json" ]; then
     (umask 077; printf '{}\n' > "$etc/config.json")
 fi
-install -m 755 aptidetracker "$prefix/usr/local/bin/aptidetracker"
+install -m 755 scripts/aptidetracker "$prefix/usr/local/bin/aptidetracker"
 echo "Installed in $app. No setup or refresh was started."
 
 # Staging must never change the host's boot configuration.

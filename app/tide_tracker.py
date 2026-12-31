@@ -11,7 +11,7 @@ from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 
 import weather_tides_api as api
-from runtime import ROOT, exclusive, read_config, write_panel
+from runtime import ICONS, exclusive, read_config, write_panel
 
 
 @lru_cache(maxsize=20)
@@ -35,7 +35,7 @@ def icon(canvas, code, x):
     """Use only bundled OpenWeather icon names."""
     if not re.fullmatch(r"[0-9]{2}[dn]", code):
         raise ValueError("Unknown icon")
-    with Image.open(ROOT / "images" / "icon" / (code + ".png")) as image:
+    with Image.open(ICONS / (code + ".png")) as image:
         canvas.paste(image.resize((130, 130)), (x - 65, 45))
 
 

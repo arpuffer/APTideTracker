@@ -4,6 +4,7 @@
     "location_name": "",
     "noaa_station_id": "",
     "openweather_api_key": "",
-    "units": "",
-    "noaa_user_agent": ""
+    "units": "imperial",
+    "noaa_user_agent": "APTideTracker/1.0",
+    "dry_run": true
 }

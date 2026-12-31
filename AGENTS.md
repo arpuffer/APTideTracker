@@ -25,7 +25,7 @@ assuming the same files or behavior exist here.
   tracker and setup process. Put the panel to sleep after writing.
 - Keep `dry_run` out of the web form. Preserve it and unknown JSON keys on save.
   Never send the stored API key to the browser. A blank key keeps the existing one.
-- Use temporary fixtures for tests. The checkout tracks `config.json`. Keep real
+- Use temporary fixtures for tests. Use `config.example.json` as the template. Keep real
   credentials out of commits, test output, screenshots and logs. Store home Wi-Fi
   credentials in NetworkManager, separate from application configuration.
 
@@ -34,7 +34,7 @@ assuming the same files or behavior exist here.
 From the repository root, check syntax without importing GPIO modules or calling APIs.
 
 ```sh
-python3 -m py_compile setup_wifi.py tide_tracker.py weather_tides_api.py
+python3 -m py_compile app/setup_wifi.py app/tide_tracker.py app/weather_tides_api.py
 ```
 
 For setup changes, exercise validation and preservation of existing settings with

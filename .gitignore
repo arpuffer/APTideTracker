@@ -1,0 +1,21 @@
+# Local settings and secrets
+config.json
+.env
+.env.*
+!.env.example
+
+# Python environments, caches and coverage
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs, editor state and backups
+*.log
+*.log.*
+*.bak
+*~
+.vscode/
+.idea/
