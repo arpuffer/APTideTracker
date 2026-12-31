@@ -68,7 +68,7 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
   NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
   The badge shows only HH:MM. The existing OpenWeather response supplies
   sunrise and sunset below the tide table. Missing times display as `--:--`.
-  Diagonal hatching marks nighttime below each curve, leaving gaps between
+  Dotted shading marks nighttime below each curve, leaving gaps between
   series blank. Tomorrow's forecast supplies the next sunrise after midnight.
   When the six-hour history reaches yesterday evening, use today's local
   sunset as an estimate because One Call omits yesterday's events.

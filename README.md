@@ -2,7 +2,7 @@
 
 One manual run shows weather, two upcoming forecasts, a tide chart and today's
 high and low tides on a Waveshare 7.5-inch V2 monochrome panel. Sunrise and
-sunset appear below the tide times. Diagonal lines under the curve mark
+sunset appear below the tide times. Staggered dots under the curve mark
 nighttime. The black badge shows the last refresh time, with six hours of
 observed levels to its left
 and 18 hours of predicted tides to its right. Times use the Pi's local clock.

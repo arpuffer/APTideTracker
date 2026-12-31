@@ -343,16 +343,18 @@ class OneShotTests(unittest.TestCase):
         with patch.object(draw, "text", wraps=draw.text) as text:
             tracker.graph(draw, start, now, end, observed, predicted, "metric", daily)
             self.assertEqual(text.call_args.args[1], "16:00")
-        # The hatch pattern hits pixels whose x + y is divisible by ten.
-        for x in (400, 530, 680):
+        # Dots repeat every six pixels, shifted by three on alternate rows.
+        for x in (402, 528, 678):
             self.assertEqual(image.getpixel((x, 400)), 0)
             self.assertNotEqual(image.getpixel((x, 401)), 0)
-        for x in (390, 700):
+            self.assertNotEqual(image.getpixel((x, 404)), 0)
+            self.assertEqual(image.getpixel((x + 3, 404)), 0)
+        for x in (390, 702):
             self.assertNotEqual(image.getpixel((x, 400)), 0, x)
         dark = tuple(api.DailyForecast(0, 1, 0, "01d", sunset=at(i, 12)) for i in (1, 2))
         tracker.graph(draw, start, now, end, observed, predicted, "metric", dark)
-        self.assertEqual(image.getpixel((320, 400)), 0)
-        self.assertNotEqual(image.getpixel((340, 400)), 0)
+        self.assertEqual(image.getpixel((318, 400)), 0)
+        self.assertNotEqual(image.getpixel((342, 400)), 0)
 
         # At 01:00 the observed window begins yesterday at 19:00.
         start, now, end = at(1, 19), at(2, 1), at(2, 19)

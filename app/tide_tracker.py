@@ -69,12 +69,14 @@ def tide_table(draw: ImageDraw.ImageDraw, tides: list[api.TideEvent], today: api
 
 def hatch_night(draw: ImageDraw.ImageDraw, path: list[tuple[int, int]], bottom: int,
                 night: set[int]) -> None:
-    """Clip thin diagonal strokes to each series without filling the observation gap."""
+    """Clip staggered dots to each series without filling the observation gap."""
     for (x0, y0), (x1, y1) in zip(path, path[1:]):
-        for x in range(x0, x1):
+        for x in range(x0 + (-x0) % 3, x1, 3):
             if x in night:
                 top = y0 + round((y1 - y0) * (x - x0) / (x1 - x0))
-                for y in range(top + (-x - top) % 10, bottom, 10):
+                # Offset alternate columns by four pixels to stagger the dots.
+                offset = 0 if x % 6 == 0 else 4
+                for y in range(top + (offset - top) % 8, bottom, 8):
                     draw.point((x, y), fill=0)
 
 
