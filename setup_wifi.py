@@ -214,6 +214,8 @@ def profile(network, password, hotspot=False):
     psk = password.replace("\\", "\\\\").replace(" ", "\\s")
     mode = "ap\nband=bg" if hotspot else "infrastructure"
     ipv4 = f"shared\naddress1={IP}/24" if hotspot else "auto"
+    # The Zero 2 W test AP accepted both clients with PMF disabled (1).
+    pmf = "pmf=1" if hotspot else ""
     contents = f"""[connection]
 id=TideTracker-{'Setup' if hotspot else 'Home'}
 uuid={uid}
@@ -228,6 +230,7 @@ ssid={encoded}
 [wifi-security]
 key-mgmt=wpa-psk
 proto=rsn;
+{pmf}
 psk={psk}
 
 [ipv4]

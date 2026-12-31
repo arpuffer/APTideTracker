@@ -3,54 +3,25 @@
 One manual run shows weather, two upcoming forecasts, observed water levels and
 today's high and low tides on a Waveshare 7.5-inch V2 monochrome panel.
 
-## Optional USB serial console on the Pi Zero W
+## Optional USB serial console on the Pi Zero 2 W
 
 Use this to keep a terminal open while Wi-Fi setup switches networks. From
 the checkout on the Pi, run `sudo ./usb_console.sh -enable` and then
 `sudo reboot`. The USB data port will operate as a serial device. Disconnect
 USB keyboards and disable any other USB gadget using that port first.
 
-### Connect from Ubuntu on WSL 2
+### Connect from Windows with PuTTY
 
-Connect the Pi's **USB** port to the Windows PC using a data cable. The
-**PWR IN** port carries power only. Keep Ubuntu open while attaching USB.
-
-In **Windows PowerShell as Administrator**, install usbipd-win if needed.
-Reopen PowerShell after installation if the command isn't found.
-
-```powershell
-winget install --interactive --exact dorssel.usbipd-win
-usbipd list
-```
-
-Identify the Pi's USB serial device. Replace the example bus ID `4-4` below
-with its actual ID. Share it once from **Administrator PowerShell**.
-
-```powershell
-usbipd bind --busid 4-4
-```
-
-Attach from **Windows PowerShell**. Repeat after USB disconnects or WSL restarts.
-
-```powershell
-usbipd attach --wsl --busid 4-4
-```
-
-In **Ubuntu on WSL**, install the terminal tools once and use the actual
-device number shown by `ls`.
-
-```sh
-sudo apt update
-sudo apt install picocom usbutils
-lsusb
-ls /dev/ttyACM*
-sudo picocom -b 115200 /dev/ttyACM0
-```
-
-Press Enter and log in with your Pi credentials. Run `sudo aptidetracker --setup`
-at the Pi prompt. To exit, log out of the Pi, then press Ctrl+A followed by Ctrl+X.
-To release the device to Windows, run `usbipd detach --busid 4-4` in PowerShell.
-See [Microsoft's WSL USB guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
+1. Connect the Pi's **USB** port to the PC with a data cable. The **PWR IN**
+   port carries power only.
+2. In Windows Device Manager, expand **Ports (COM & LPT)** and find the Pi's
+   USB serial port. You can also run `Get-PnpDevice -Class Ports -PresentOnly`
+   in PowerShell.
+3. In PuTTY select **Serial**, enter the assigned port (for example `COM5`)
+   and set the speed to `115200`. Under **Connection → Serial**, use 8 data
+   bits, 1 stop bit, no parity and no flow control.
+4. Select **Open**, press Enter and log in with your Pi credentials.
+   Run `sudo aptidetracker --setup` at the Pi prompt to test onboarding.
 
 To undo, run `sudo ./usb_console.sh -disable` on the Pi and reboot.
 The script operates independently of app installation and purge. Disable
@@ -58,7 +29,7 @@ it separately if you want to restore USB host operation.
 
 ## Install and run on the Pi
 
-Use a Pi Zero W with Raspberry Pi OS Bookworm or newer, NetworkManager managing
+Use a Pi Zero 2 W with Raspberry Pi OS Bookworm or newer, NetworkManager managing
 `wlan0` and the Pi time zone set to the NOAA station's local time.
 Set the Wi-Fi country with `sudo raspi-config` if needed. Have
 internet access for package installation. Stop any old tracker cron job first.

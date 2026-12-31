@@ -1,4 +1,5 @@
 """Offline checks using temporary configuration, synthetic data and no GPIO."""
+import configparser
 import datetime as dt
 import json
 import os
@@ -156,3 +157,15 @@ class OneShotTests(unittest.TestCase):
             configure.assert_not_called()
             self.assertNotIn(self.data[setup.KEY], str(errors.write.call_args_list))
             self.assertIn("401", str(errors.write.call_args_list))
+
+    def test_hotspot_pmf(self):
+        """Disable PMF only for setup while retaining WPA2 on both profiles."""
+        for hotspot in (True, False):
+            with patch.object(setup, "Path", return_value=self.path.parent), patch.object(setup, "nm"):
+                _, path = setup.profile("Sample", "test-only", hotspot=hotspot)
+            profile = configparser.ConfigParser()
+            profile.read(path)
+            security = profile["wifi-security"]
+            self.assertEqual(security.get("pmf"), "1" if hotspot else None)
+            self.assertEqual(security["key-mgmt"], "wpa-psk")
+            self.assertEqual(security["proto"], "rsn;")

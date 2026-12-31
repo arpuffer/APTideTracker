@@ -3,7 +3,7 @@
 ## Where development stands
 
 The device shows local weather, forecasts, a tide graph and high/low tide times
-on e-paper. The immediate task is to test onboarding on a real Pi Zero W.
+on e-paper. The immediate task is to test onboarding on a real Pi Zero 2 W.
 
 The original Windows handoff was based on eb8ed74. The WSL branch
 `develop-gpt` started from 6b488b1. Tracker refreshes remain manual. Wi-Fi recovery is opt-in.
@@ -41,12 +41,15 @@ See [README.md](README.md) for installation and invocation.
 ## Optional USB console
 
 Run `sudo ./usb_console.sh -enable` or `-disable` from the checkout on
-the Pi Zero W, then reboot. This enables or disables serial-getty@ttyGS0,
+the Pi Zero 2 W, then reboot. This enables or disables serial-getty@ttyGS0,
 manages its own modules-load.d file and adds a marked dwc2 overlay only if
-needed. Independent of installation and purge. Check USB attachment through usbipd-win
-and /dev/ttyACM enumeration in Ubuntu on WSL 2,
-normal Pi login, continued access through Wi-Fi setup and removal after reboot
-on physical hardware. Local checks use simulated boot files and systemctl.
+needed. The script is independent of installation and purge.
+
+The user confirmed the direct Windows serial connection with PuTTY works.
+Use the PuTTY instructions in README.md for Wi-Fi troubleshooting. Local
+script checks used simulated boot files and systemctl. Verify continued
+console access through Wi-Fi setup and disabling the console after reboot
+on the Pi.
 
 ## Optional Wi-Fi recovery
 
@@ -60,6 +63,11 @@ Verify cron execution, noninteractive NetworkManager permissions, hotspot
 protection and actual reconnection on the Pi using a local console.
 
 ## Setup flow implemented in the script
+
+On the Pi Zero 2 W running Trixie, both macOS and Android connected to the
+standalone TideTest hotspot after disabling Protected Management Frames (PMF).
+Setup now uses pmf=1 only on the temporary WPA2 hotspot. Home profiles keep
+NetworkManager defaults. Verify the first QR and full setup flow on the Pi.
 
 1. Create a password-protected 2.4 GHz access point named `TideTracker-Setup`
    with a fresh password. NetworkManager supplies shared IPv4 networking.
