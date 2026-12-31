@@ -30,6 +30,15 @@ See [README.md](README.md) for installation and invocation.
   the launcher runs the tracker once. `--console` suppresses setup QR screens.
 - `setup_wifi.py` remains usable independently with optional `--display`.
   It does not start the tracker when invoked directly.
+- `api_log.py` records each failed attempt and response validation error in
+  `/var/log/aptidetracker/api-errors.log` for installed runs. Debug logging
+  of successes requires `APTIDETRACKER_API_DEBUG=1`. Logs have redacted
+  credential fields, a 64 KiB body cap and five 5 MiB backups. Purge removes
+  installed logs. Offline fixtures cover redaction, retries, rollover and
+  write failures. The EPD uses the last failed attempt's redacted record in
+  memory, including when disk logging fails. It shortens long fields to fit
+  17 detail rows. Text bounds and redaction were tested offline. Confirm
+  readability and live provider errors on the Pi when available.
 - `weather_tides_api.py` uses Requests directly for OpenWeather and NOAA CO-OPS.
   Set the Pi time zone to match the station. A populated config cannot prove
   NetworkManager has a working profile. Use `--setup` to replace credentials.

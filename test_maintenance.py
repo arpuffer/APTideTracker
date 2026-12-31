@@ -38,6 +38,10 @@ class PurgeTests(unittest.TestCase):
     def test_legacy(self, output, run):
         """Delete loaded and orphaned duplicates while keeping unrelated profiles."""
         self.assertTrue((self.app / "uninstall.sh").is_file())
+        logs = self.root / "var/log/aptidetracker"
+        self.assertEqual(logs.stat().st_mode & 0o777, 0o700)
+        self.assertTrue((self.app / "api_log.py").is_file())
+        (logs / "api-errors.log.1").touch()
         uid, home = self.profile("etc", "TideTracker-Home")
         _, other = self.profile("etc", "Unrelated")
         _, duplicate = self.profile("etc", "TideTracker-Home")
@@ -45,7 +49,7 @@ class PurgeTests(unittest.TestCase):
         output.return_value = uid + "\n"
         maintenance.purge(self.root)
         run.assert_called_once_with(["nmcli", "connection", "delete", "uuid", uid], check=True)
-        for path in (self.settings, self.app, self.launcher, home, duplicate, hotspot):
+        for path in (self.settings, self.app, self.launcher, home, duplicate, hotspot, logs):
             self.assertFalse(path.exists())
         self.assertTrue(other.exists())
         maintenance.purge(self.root)

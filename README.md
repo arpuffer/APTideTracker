@@ -81,6 +81,34 @@ without the panel, run `sudo python3 /opt/aptidetracker/setup_wifi.py` locally.
 Leave the key blank to retain a saved key. Wi-Fi credentials stay in NetworkManager.
 The main installer leaves scheduling disabled.
 
+## API diagnostics on the Pi
+
+After an API failure the display shows the final attempt's local timestamp,
+service, HTTP status, duration, request URL with parameters, response text,
+headers and exception details. Long sections end in `...` to fit the panel.
+The footer gives the log location or indicates that logging failed. Coordinates
+and the NOAA user agent may be visible on the panel until the next refresh.
+
+Each failed NOAA or OpenWeather attempt writes a JSON line to
+`/var/log/aptidetracker/api-errors.log`. To inspect the most recent failure, run
+
+```sh
+sudo tail -n 1 /var/log/aptidetracker/api-errors.log | python3 -m json.tool
+```
+
+The file appears on the first error. Each entry includes UTC time, duration,
+attempt number, request method, URL, parameters and headers, response status,
+reason, headers and up to 64 KiB of body text. A missing response is recorded as
+`null`. Exceptions include type, message and stack frames. Credentials are
+redacted, but coordinates, station ID and the NOAA user agent may appear.
+Review logs before sharing them.
+
+For one run that also logs successful responses, use
+`sudo env APTIDETRACKER_API_DEBUG=1 aptidetracker`. The installed log is
+root-only and rotates at 5 MiB with five backups. Reinstalling keeps the logs.
+A full purge removes them. Running from a checkout writes to the executing
+user's `~/.local/state/aptidetracker/api-errors.log` instead.
+
 ## Optional Wi-Fi recovery on the Pi
 
 Use a local console. A reconnect can interrupt SSH. With cron and NetworkManager

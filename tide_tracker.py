@@ -5,6 +5,7 @@ Based on the TideTracker display by Sam Baker.
 import datetime as dt
 import re
 import sys
+import textwrap
 from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
@@ -105,6 +106,72 @@ def graph(draw, start, now, end, observed, predicted, units):
               font=font(15), fill=255, anchor="mm")
 
 
+def error_screen(draw, source, reason, details=None):
+    """Show the final failed attempt using only the sanitized diagnostic record."""
+    draw.rectangle((0, 0, 799, 479), fill=255)
+    title = f"{source} unavailable"
+    timestamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not details:
+        label(draw, 400, 165, title, 32, 760)
+        label(draw, 400, 224, reason, 24, 760)
+        label(draw, 400, 280, timestamp, 18, 760)
+        return
+
+    timestamp = dt.datetime.fromisoformat(details["timestamp"]).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    request = details["request"]
+    response = details["response"]
+    error = details["error"]
+    status = "No HTTP response"
+    if response:
+        status = f"HTTP {response['status']} {response['reason']}"
+    label(draw, 400, 12, f"{details['service']}  |  {title}", 25, 760)
+    label(draw, 400, 48, " ".join(status.split())[:120], 21, 760)
+    label(draw, 400, 80, f"{timestamp}     Attempt {details['attempt']}     "
+          f"{details['duration_ms']} ms", 16, 760)
+    draw.line((16, 106, 784, 106), fill=0, width=2)
+
+    # Budget space per field so a large response cannot hide the failed URL.
+    sections = []
+    clipped = False
+
+    def add(name, value):
+        """Wrap long URLs and collapse control characters in remote text."""
+        nonlocal clipped
+        if not value:
+            return
+        text = " ".join(str(value).split())
+        rows = textwrap.wrap(f"{name} {text}", width=82, break_on_hyphens=False,
+                             max_lines=17, placeholder="...")
+        sections.append(rows)
+        clipped |= bool(rows and rows[-1].endswith("..."))
+
+    add(error["type"], error["message"])
+    add(request["method"], request["url"])
+    if response:
+        add("Body", response["body"])
+        clipped |= response["truncated"]
+    for name, headers in (("Sent", request["headers"]),
+                          ("Received", response["headers"] if response else {})):
+        add(name, " | ".join(f"{k}={v}" for k, v in headers.items()))
+    add("Trace", " <- ".join(reversed(error["traceback"])))
+
+    # Only shorten sections when the entire diagnostic exceeds the panel.
+    while sum(map(len, sections)) > 17:
+        longest = max(sections, key=len)
+        longest.pop()
+        longest[-1] = longest[-1][:79] + "..."
+        clipped = True
+    lines = [line for section in sections for line in section]
+    mono = ImageFont.truetype("DejaVuSansMono.ttf", 15)
+    for i, line in enumerate(lines):
+        draw.text((18, 116 + 19*i), line, font=mono, fill=0, anchor="lt")
+    draw.line((16, 445, 784, 445), fill=0)
+    path = details.get("log_path")
+    prefix = "More details" if clipped else "Log"
+    footer = f"{prefix}  {path}" if path else "Could not save the diagnostic log"
+    label(draw, 400, 454, footer, 16, 760)
+
+
 def main():
     """Render one complete update or a single error screen and return status."""
     config = read_config()
@@ -130,9 +197,7 @@ def main():
         status = 1
         reason = str(exc) if isinstance(exc, api.DataError) else type(exc).__name__
         print(f"{source} failed ({reason})", file=sys.stderr)
-        draw.rectangle((0, 0, 799, 479), fill=255)
-        label(draw, 400, 180, source + " unavailable", 38, 760)
-        label(draw, 400, 255, dt.datetime.now().strftime("Update failed %m/%d %H:%M"), 22, 760)
+        error_screen(draw, source, reason, getattr(exc, "details", None))
     if config.get("dry_run", False):
         canvas.show()
     else:

@@ -24,6 +24,9 @@ class OneShotTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "config.json"
+        logs = patch.object(api.api_log, "DIRECTORY", self.path.parent / "logs")
+        logs.start()
+        self.addCleanup(logs.stop)
         for module in (runtime, setup):
             override = patch.object(module, "CONFIG", self.path)
             override.start()
@@ -108,8 +111,10 @@ class OneShotTests(unittest.TestCase):
         predictions = dict(predictions=[sample(1, "1"), sample(17, "0")])
         tides = dict(predictions=[dict(t=today+" 02:30", type="H")])
         with patch.object(api.requests, "get") as get, patch.object(tracker, "write_panel") as write:
+            get.return_value = api.requests.Response()
+            get.return_value._content = b'{}'
             get.return_value.status_code = 200
-            get.return_value.json.side_effect = [forecast, levels, predictions, tides]
+            get.return_value.json = MagicMock(side_effect=[forecast, levels, predictions, tides])
             self.assertEqual(run_once.run(), 0)
             image = write.call_args.args[0]
             self.assertEqual(image.size, (800, 480))
@@ -175,6 +180,8 @@ class OneShotTests(unittest.TestCase):
         setup.save_config(self.data)
         with patch.object(api.requests, "get") as get, patch.object(setup, "configure") as configure, \
                 patch.object(tracker, "write_panel"), patch("sys.stderr") as errors:
+            get.return_value = api.requests.Response()
+            get.return_value._content = b'{}'
             get.return_value.status_code = 401
             self.assertEqual(run_once.run(), 1)
             configure.assert_not_called()

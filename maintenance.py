@@ -92,10 +92,11 @@ def purge(root, keep_packages=False):
     """Hold the same lock as the launcher while removing installed resources."""
     folder = root / "etc/aptidetracker"
     app = root / "opt/aptidetracker"
+    logs = root / "var/log/aptidetracker"
     launcher = root / "usr/local/bin/aptidetracker"
-    if folder.is_symlink() or app.is_symlink():
+    if folder.is_symlink() or app.is_symlink() or logs.is_symlink():
         raise SystemExit("Refusing to remove a symlinked installation.")
-    if not (folder.exists() or app.exists() or launcher.exists()):
+    if not (folder.exists() or app.exists() or launcher.exists() or logs.exists()):
         install_mitigations.remove(root)
         print("Tide Tracker is already absent.")
         return
@@ -123,6 +124,8 @@ def purge(root, keep_packages=False):
         launcher.unlink(missing_ok=True)
         if app.exists():
             shutil.rmtree(app)
+        if logs.exists():
+            shutil.rmtree(logs)
         shutil.rmtree(folder)
     finally:
         os.close(fd)

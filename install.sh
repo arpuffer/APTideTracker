@@ -22,9 +22,9 @@ fi
 app=$prefix/opt/aptidetracker
 etc=$prefix/etc/aptidetracker
 install -d -m 755 "$app" "$app/lib/waveshare_epd" "$app/images/icon" "$prefix/usr/local/bin"
-install -d -m 700 "$etc"
+install -d -m 700 "$etc" "$prefix/var/log/aptidetracker"
 install -m 755 uninstall.sh install_mitigations.py "$app/"
-install -m 644 maintenance.py runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
+install -m 644 maintenance.py api_log.py runtime.py run_once.py setup_wifi.py tide_tracker.py weather_tides_api.py LICENSE "$app/"
 install -m 644 lib/waveshare_epd/*.py lib/waveshare_epd/*.so "$app/lib/waveshare_epd/"
 install -m 644 images/icon/*.png "$app/images/icon/"
 # Never copy a developer's credentials or overwrite a configured installation.
