@@ -81,7 +81,7 @@ def record(url, params, headers, response, attempt, started, error=None):
         details = {
             "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
             "level": "ERROR" if error else "DEBUG",
-            "service": "NOAA" if "product" in params else "OpenWeather",
+            "service": "NOAA" if "product" in params or "noaa.gov/" in url else "OpenWeather",
             "attempt": attempt,
             "duration_ms": duration,
             "request": {

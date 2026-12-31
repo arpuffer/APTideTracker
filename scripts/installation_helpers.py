@@ -24,7 +24,7 @@ PACKAGES = ("dnsmasq-base", "iw", "python3-qrcode", "python3-pil", "python3-requ
             "fonts-dejavu-core", "python3-spidev", "python3-gpiozero")
 
 
-MODULES = ("__init__", "api_log", "display", "errors", "run_once", "runtime",
+MODULES = ("__init__", "api_log", "display", "errors", "location", "run_once", "runtime",
            "setup_wifi", "tide_tracker", "weather_tides_api")
 OLD_FILES = ("maintenance.py", "api_log.py", "run_once.py", "runtime.py",
              "setup_wifi.py", "tide_tracker.py", "weather_tides_api.py")

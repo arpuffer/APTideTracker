@@ -9,7 +9,7 @@ import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import display, runtime
+from . import display, location, runtime
 from . import weather_tides_api as api
 from .display import font, label
 from .errors import DataError, TrackerError
@@ -167,8 +167,10 @@ def main() -> int:
     canvas = display.blank_canvas()
     draw = ImageDraw.Draw(canvas)
     status = 0
-    source = "Weather"
+    source = "Location"
     try:
+        config = location.resolve(config)
+        source = "Weather"
         now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
         start = now - HISTORY
         end = now + OUTLOOK

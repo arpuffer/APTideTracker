@@ -5,6 +5,6 @@
     "noaa_station_id": "",
     "openweather_api_key": "",
     "units": "imperial",
-    "noaa_user_agent": "APTideTracker/1.0",
+    "noaa_user_agent": "TideTracker (you@email.com)",
     "dry_run": true
 }

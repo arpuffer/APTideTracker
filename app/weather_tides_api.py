@@ -13,6 +13,8 @@ from . import api_log
 from .errors import DataError, TideError, TrackerError, WeatherError
 from .runtime import read_config
 
+GEOCODE = "https://api.openweathermap.org/geo/1.0/reverse"
+STATIONS = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json"
 WEATHER = "https://api.openweathermap.org/data/3.0/onecall"
 NOAA = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
 
@@ -72,7 +74,7 @@ def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
 def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
           *, parse: Callable[[Payload], Result] | None = None) -> Payload | Result:
     """Retry transient failures with bounded connection and read waits."""
-    failure = TideError if url == NOAA else WeatherError
+    failure = TideError if url in (NOAA, STATIONS) else WeatherError
     details = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         started = time.monotonic()
@@ -83,6 +85,8 @@ def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
                 raise failure(f"HTTP {response.status_code}")
             response.raise_for_status()
             data = response.json()
+            if url == GEOCODE and isinstance(data, list):
+                data = {"places": data}
             if not isinstance(data, dict) or "error" in data:
                 raise failure("Service rejected request")
         except (requests.RequestException, ValueError) as exc:

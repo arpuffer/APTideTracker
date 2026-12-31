@@ -125,21 +125,30 @@ NetworkManager defaults. Verify the first QR and full setup flow on the Pi.
 
 | JSON key | Behavior |
 | --- | --- |
-| `location_name` | Display label. |
-| `latitude`, `longitude` | Strings validated within ±90 and ±180 degrees respectively. |
-| `noaa_station_id` | Preserve as a string, including leading zeros. |
+| `location_name` | Optional display label. Blank uses OpenWeather reverse geocoding. |
+| `latitude`, `longitude` | Decimal degree strings, negative south and west. The form shows examples and both browser and server enforce ±90 and ±180 respectively. |
+| `noaa_station_id` | Optional string, including leading zeros. Blank selects the nearest eligible NOAA gauge. |
+| `location_lookup` | Internal cache of coordinates and automatically resolved values. |
 | `openweather_api_key` | Required on first setup. Leave blank to retain a saved key. |
 | `units` | `imperial` or `metric`. |
 | `noaa_user_agent` | Editable and saved. Sent as the NOAA HTTP User-Agent. Use printable ASCII. |
 | `dry_run` | Optional boolean, defaults to false. Hidden and preserved during setup. |
+
+Phase 8 was implemented ahead of phases 5–7. During refresh, `app/location.py`
+intersects active NOAA water-level stations with reference prediction stations
+(type R), then uses great-circle distance. The portal accepts coordinates only for location.
+Changing them in setup clears both saved results and the cache. Wi-Fi-only
+changes preserve them. Manual overrides remain available in config.json.
+The lookup runs under the tracker lock and saves both results atomically.
+Failure leaves the saved setup intact for a later manual retry. Offline fixtures
+cover selection, overrides, caching and failures. Verify the selected place,
+gauge and data products on the Pi with live services in phase 7.
 
 ## Remaining cleanup phases
 
 5. Restructure the documentation.
 6. Add automated testing through GitHub Actions.
 7. Run regression tests on the Raspberry Pi.
-8. Use the configured latitude and longitude to determine `location_name`
-   and find the nearest NOAA tide station for `noaa_station_id`.
 
 ## Deferred until after manual testing
 

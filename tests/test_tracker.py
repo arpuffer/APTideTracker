@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from app import display, errors, run_once, runtime
+from app import display, errors, location, run_once, runtime
 from app import setup_wifi as setup
 from app import tide_tracker as tracker
 from app import weather_tides_api as api
@@ -29,6 +29,7 @@ class OneShotTests(unittest.TestCase):
                          noaa_station_id="00123", noaa_user_agent="Test",
                          units="metric", openweather_api_key="fixture-only")
         self.form = dict(self.data, ssid="Sample", password="test-only")
+        del self.form["location_name"], self.form["noaa_station_id"]
 
     def test_settings(self):
         """Keep secrets, extra keys and leading zeroes out of harm's way."""
@@ -38,11 +39,88 @@ class OneShotTests(unittest.TestCase):
         html = setup.page(old, "token")
         self.assertNotIn(old[setup.KEY], html)
         self.assertNotIn("dry_run", html)
+        for key in ("location_name", "noaa_station_id"):
+            self.assertNotIn(key, html)
+            self.assertNotIn(old[key], html)
+            self.assertNotIn(key, setup.settings(self.form, {}))
+            self.assertNotIn(key, setup.settings(dict(self.form, latitude="46"), old))
         for change in (dict(latitude="91"), dict(longitude="nan"), dict(password="bad")):
             with self.assertRaises(ValueError):
                 setup.validate(dict(form, **change), old)
         with self.assertRaises(ValueError):
             setup.validate(form, {})
+
+    def test_user_agent_hint(self):
+        """Suggest the example format without replacing the saved user agent."""
+        for value in ("", "MyTracker/2.0"):
+            html = setup.page({"noaa_user_agent": value}, "token")
+            field = html.split('name="noaa_user_agent"', 1)[1].split(">", 1)[0]
+            self.assertIn('placeholder="TideTracker (you@email.com)"', field)
+            self.assertIn(f'value="{value}"', field)
+
+    def test_coordinate_inputs(self):
+        """Keep the offline form examples and range limits valid on the server."""
+        html = setup.page({}, "token")
+        form = dict(self.form, latitude="47.6062", longitude="-122.3321")
+        self.assertEqual(setup.validate(form, {})[2]["longitude"], "-122.3321")
+        for name, limit in (("latitude", 90), ("longitude", 180)):
+            field = html.split(f'<input name="{name}" ', 1)[1].split(">", 1)[0]
+            self.assertIn('type="number" step="any"', field)
+            self.assertIn(f'min="-{limit}" max="{limit}"', field)
+            self.assertIn(f'placeholder="{form[name]}"', field)
+            with self.assertRaises(ValueError):
+                setup.validate({**form, name: str(-limit - 1)}, {})
+
+    def test_auto_location(self):
+        """Resolve blanks after onboarding, exclude unsuitable gauges and reuse results."""
+        form = dict(self.form, latitude="50", longitude="179.9", openweather_api_key="")
+        config = setup.validate(form, dict(self.data, extra=42, dry_run=True))[2]
+        self.assertFalse(run_once.needs_setup(config))
+        runtime.save_config(config)
+        gauges = {"stations": [{"id": uid} for uid in ("001", "002", "003", "004")]}
+        predictions = {"stations": [
+            dict(id="001", type="R", lat=50, lng=179),
+            dict(id="002", type="S", lat=50, lng=179.9),
+            dict(id="003", type="R", lat=50, lng=-179.9),
+            dict(id="004", type="R", lat="nan", lng=179.9),
+            dict(id="005", type="R", lat=50, lng=179.9)]}
+        with patch.object(api.requests, "get") as get:
+            get.return_value.status_code = 200
+            get.return_value.json.side_effect = [[{"name": "Harbor"}], gauges, predictions]
+            resolved = location.resolve(config)
+            self.assertEqual(resolved["location_name"], "Harbor")
+            self.assertEqual(resolved["noaa_station_id"], "003")
+            self.assertEqual(resolved["extra"], 42)
+            self.assertTrue(resolved["dry_run"])
+            self.assertEqual(location.resolve(runtime.read_config()), resolved)
+            self.assertEqual(get.call_count, 3)
+            self.assertEqual(get.call_args_list[0].kwargs["params"]["lon"], "179.9")
+            for request in get.call_args_list[1:]:
+                self.assertNotIn("appid", request.kwargs["params"])
+                self.assertEqual(request.kwargs["headers"]["User-Agent"], "Test")
+            moved = dict(resolved, longitude="179", location_name="Home")
+            get.return_value.json.side_effect = [gauges, predictions]
+            result = location.resolve(moved)
+            self.assertEqual(result["noaa_station_id"], "001")
+            self.assertEqual(result["location_name"], "Home")
+            self.assertEqual(get.call_count, 5)
+
+    def test_lookup_failure(self):
+        """A bad lookup shows an error, keeps Wi-Fi and retries on the next refresh."""
+        config = dict(self.data, location_name="", noaa_station_id="")
+        runtime.save_config(config)
+        with patch.object(api.requests, "get") as get, patch.object(display, "write_panel") as write, \
+                patch.object(setup, "configure") as configure:
+            get.return_value = api.requests.Response()
+            get.return_value.status_code = 200
+            get.return_value._content = b'[]'
+            self.assertEqual(run_once.run(), 1)
+            self.assertNotIn(config[setup.KEY], (runtime.LOG_DIR / "api-errors.log").read_text())
+            get.return_value.json = MagicMock(side_effect=[[{"name": "Harbor"}], {"stations": []}])
+            self.assertEqual(run_once.run(), 1)
+            self.assertEqual(runtime.read_config(), config)
+            self.assertEqual(write.call_count, 2)
+            configure.assert_not_called()
 
     def test_entry(self):
         """Setup once, skip on next invocation and allow explicit reconfiguration."""
@@ -85,7 +163,7 @@ class OneShotTests(unittest.TestCase):
                 patch.object(setup, "nm", side_effect=network), patch.object(setup, "remove_profile") as remove:
             setup.configure(True)
             self.assertEqual([c.args[0][0] for c in remove.call_args_list], ["bad", "ap"])
-        self.assertEqual(runtime.read_config(), dict(self.data, extra=5))
+        self.assertEqual(runtime.read_config(), setup.settings(self.form, {"extra": 5}))
 
     def test_refresh(self):
         """Exercise real drawing in memory and verify requests and failure exits."""

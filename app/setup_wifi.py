@@ -29,18 +29,17 @@ IP, PORT = "10.42.0.1", 8080
 URL = f"http://{IP}:{PORT}"
 SSID = "TideTracker-Setup"
 KEY = "openweather_api_key"
+COORDINATES = {"latitude": (90, "47.6062"), "longitude": (180, "-122.3321")}
 FIELDS = {
-    "location_name": "Location name",
     "latitude": "Latitude",
     "longitude": "Longitude",
-    "noaa_station_id": "NOAA tide station ID",
     "noaa_user_agent": "NOAA user agent",
     KEY: "OpenWeather API key",
 }
 
 
 def validate(form: dict[str, str], old: runtime.Config) -> tuple[str, str, runtime.Config]:
-    """Keep coordinates and station IDs as strings, as expected by the tracker."""
+    """Validate Wi-Fi credentials and the submitted settings."""
     network, password = form.get("ssid", ""), form.get("password", "")
     if not 1 <= len(network.encode()) <= 32 or not network.isprintable():
         raise ValueError("Enter a Wi-Fi name of 1–32 bytes.")
@@ -61,15 +60,23 @@ def settings(form: dict[str, str], old: runtime.Config) -> runtime.Config:
         if not isinstance(value, str) or not value or len(value) > 512 or not value.isprintable():
             raise ValueError(f"Check {label}.")
         data[name] = value
-    for name, limit in (("latitude", 90), ("longitude", 180)):
+    for name, (limit, example) in COORDINATES.items():
         try:
             valid = -limit <= float(data[name]) <= limit
         except ValueError:
             valid = False
         if not valid:
-            raise ValueError(f"Enter {name} between -{limit} and {limit}.")
+            raise ValueError(f"Enter {name} between -{limit} and {limit}, e.g. {example}.")
     if form.get("units") not in ("imperial", "metric"):
         raise ValueError("Select units.")
+    # A new location needs fresh lookups, including on pre-lookup installations.
+    try:
+        moved = any(float(old[key]) != float(data[key]) for key in COORDINATES)
+    except (KeyError, TypeError, ValueError):
+        moved = True
+    if moved:
+        for key in ("location_name", "noaa_station_id", "location_lookup"):
+            data.pop(key, None)
     data["units"] = form["units"]
     return data
 
@@ -91,13 +98,21 @@ strong{color:#a22}h2{font-size:1.15rem;margin-top:1.8rem}
     body += """<h2>Home Wi-Fi</h2>
 <label>Network name<input required name=ssid maxlength=32></label>
 <label>Password<input type=password name=password required minlength=8
-maxlength=63 autocomplete=new-password></label><h2>Location and weather</h2>"""
+maxlength=63 autocomplete=new-password></label><h2>Location and weather</h2>
+<p>Use decimal degrees without ° or compass letters.
+Use negative numbers for south and west.</p>"""
     for name, label in FIELDS.items():
         if name == KEY:
             attrs = 'type=password autocomplete=new-password'
             attrs += ' placeholder="Leave blank to keep current key"' if data.get(KEY) else " required"
         else:
             attrs = f'required value="{escape(str(data.get(name, "")))}"'
+        if name == "noaa_user_agent":
+            attrs += ' placeholder="TideTracker (you@email.com)"'
+        elif name in COORDINATES:
+            limit, example = COORDINATES[name]
+            label += f" (−{limit} to {limit})"
+            attrs += f' type="number" step="any" min="-{limit}" max="{limit}" placeholder="{example}"'
         body += f'<label>{label}<input name="{name}" {attrs}></label>'
     body += '<label>Units<select name=units>'
     for unit in ("imperial", "metric"):

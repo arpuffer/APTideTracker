@@ -64,13 +64,28 @@ Package and SPI changes can remain after a failure.
 1. Scan the first QR code to join **TideTracker-Setup**. Stay connected when
    your phone reports no internet.
 2. Scan the second code or open `http://10.42.0.1:8080/` in a browser.
-3. Enter your 2.4 GHz WPA2 network, location, coordinates, NOAA station ID,
-   NOAA user agent (for example APTideTracker/1.0), OpenWeather One Call 3.0
-   key and units. Choose a station with observations, six-minute tide predictions and high/low predictions.
+3. Enter your 2.4 GHz WPA2 network, latitude, longitude, NOAA user agent
+   such as `TideTracker (you@email.com)`, OpenWeather One Call 3.0 key and units.
+   The tracker looks up the location name and NOAA station automatically.
 4. Save. If Wi-Fi activation fails, rejoin the setup network and reload the page.
    Successful activation saves the settings and closes setup. The tracker then
    attempts one refresh and exits. A data failure shows an error and exits with
    status 1. Check connectivity and credentials before rerunning.
+
+### Automatic location and station selection
+
+After connecting, the first refresh uses [OpenWeather reverse geocoding](https://openweathermap.org/api/geocoding-api)
+for the nearest place name. It compares [NOAA station lists](https://api.tidesandcurrents.noaa.gov/mdapi/prod/)
+to find the closest active water-level gauge with reference tide predictions.
+Distance is straight across the Earth's surface. Check that the selected gauge
+represents your waterway, especially near islands or across a peninsula.
+
+Setup preserves saved names and stations when coordinates stay the same.
+Changing coordinates in setup triggers fresh lookups on the next refresh.
+To override either result, edit `location_name` or `noaa_station_id` in
+`/etc/aptidetracker/config.json`. Set either to `""` to repeat its lookup.
+If lookup fails, check connectivity and your API key before rerunning.
+Standalone Wi-Fi setup defers lookup until the next dashboard refresh.
 
 ## Subsequent manual runs on the Pi
 
