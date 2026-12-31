@@ -37,7 +37,7 @@ def exclusive():
         os.close(fd)
 
 
-def write_panel(image, fast=False):
+def write_panel(image, fast=True):
     """Power down after each write, including failed transfers."""
     if str(ROOT / "lib") not in sys.path:
         sys.path.insert(0, str(ROOT / "lib"))
