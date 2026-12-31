@@ -34,7 +34,11 @@ See [README.md](README.md) for installation and invocation.
   Set the Pi time zone to match the station. A populated config cannot prove
   NetworkManager has a working profile. Use `--setup` to replace credentials.
 - `tide_tracker.py` uses Pillow, DejaVu Sans and images/icon for the 800 × 480
-  screen. It draws measured levels including negatives and uses configured units.
+  screen. The chart spans six hours of observations and 18 hours of six-minute
+  NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
+  Both series use the same MLLW scale. Chart requests use UTC and labels use
+  Pi local time. Offline checks cover request windows and marker position.
+  Verify legibility and the six-minute prediction request on the Pi.
   A failed data source produces one error screen and a nonzero exit.
 - The bundled Waveshare driver bounds busy-pin polls and powers down on exhaustion.
 

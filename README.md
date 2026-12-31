@@ -1,7 +1,9 @@
 # Tide Tracker Pi
 
-One manual run shows weather, two upcoming forecasts, observed water levels and
-today's high and low tides on a Waveshare 7.5-inch V2 monochrome panel.
+One manual run shows weather, two upcoming forecasts, a tide chart and today's
+high and low tides on a Waveshare 7.5-inch V2 monochrome panel. The NOW marker
+shows the last refresh time, with six hours of observed levels to its left
+and 18 hours of predicted tides to its right. Times use the Pi's local clock.
 
 ## Optional USB serial console on the Pi Zero 2 W
 
@@ -60,7 +62,7 @@ The installer never copies the checkout's config or changes existing jobs.
 2. Scan the second code or open `http://10.42.0.1:8080/` in a browser.
 3. Enter your 2.4 GHz WPA2 network, location, coordinates, NOAA station ID,
    NOAA user agent (for example APTideTracker/1.0), OpenWeather One Call 3.0
-   key and units. Choose a station with observations and high/low predictions.
+   key and units. Choose a station with observations, six-minute tide predictions and high/low predictions.
 4. Save. If Wi-Fi activation fails, rejoin the setup network and reload the page.
    Successful activation saves the settings and closes setup. The tracker then
    attempts one refresh and exits. A data failure shows an error and exits with

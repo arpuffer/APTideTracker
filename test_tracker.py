@@ -98,20 +98,43 @@ class OneShotTests(unittest.TestCase):
                           weather=[dict(icon="01d", description="clear")])
         day = dict(conditions, temp=dict(min=2, max=11), pop=0.3)
         forecast = dict(current=conditions, daily=[day]*3)
-        levels = dict(data=[dict(t=today+" 01:00", v="-1"), dict(t=today+" 02:00", v="1")])
+        now = dt.datetime.now(dt.timezone.utc)
+
+        def sample(hours, value):
+            """Make a timestamped NOAA sample relative to the refresh."""
+            return dict(t=(now + dt.timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M"), v=value)
+
+        levels = dict(data=[sample(-5, "-1"), sample(-1, "1")])
+        predictions = dict(predictions=[sample(1, "1"), sample(17, "0")])
         tides = dict(predictions=[dict(t=today+" 02:30", type="H")])
         with patch.object(api.requests, "get") as get, patch.object(tracker, "write_panel") as write:
             get.return_value.status_code = 200
-            get.return_value.json.side_effect = [forecast, levels, tides]
+            get.return_value.json.side_effect = [forecast, levels, predictions, tides]
             self.assertEqual(run_once.run(), 0)
-            self.assertEqual(write.call_args.args[0].size, (800, 480))
+            image = write.call_args.args[0]
+            self.assertEqual(image.size, (800, 480))
+            # The last observation is an hour old. NOW must still be at 25%.
+            self.assertEqual(image.getpixel((355, 296)), 0)
+            self.assertNotEqual(image.getpixel((355, 304)), 0)
+            self.assertEqual(image.getpixel((355, 448)), 0)
+            past, future = [call.kwargs["params"] for call in get.call_args_list[1:3]]
+            self.assertEqual(past["product"], "water_level")
+            self.assertEqual(future["product"], "predictions")
+            self.assertEqual(future["interval"], "6")
+            self.assertEqual(past["end_date"], future["begin_date"])
+            for params, hours in ((past, 6), (future, 18)):
+                self.assertEqual(params["time_zone"], "gmt")
+                start, end = [dt.datetime.strptime(params[key], "%Y%m%d %H:%M")
+                              for key in ("begin_date", "end_date")]
+                self.assertEqual(end - start, dt.timedelta(hours=hours))
             self.assertEqual(get.call_args.kwargs["headers"]["User-Agent"], "Test")
             self.assertEqual(get.call_args.kwargs["params"]["station"], "00123")
             self.assertEqual(get.call_args.kwargs["params"]["units"], "metric")
-            for responses in ([{}], [forecast, {}], [forecast, levels, {}]):
+            for responses in ([{}], [forecast, {}], [forecast, levels, {}],
+                              [forecast, levels, predictions, {}]):
                 get.return_value.json.side_effect = responses
                 self.assertEqual(run_once.run(), 1)
-            self.assertEqual(write.call_count, 4)
+            self.assertEqual(write.call_count, 5)
 
     def test_install(self):
         """Stage twice and confirm private config persists through installation."""

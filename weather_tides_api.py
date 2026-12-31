@@ -42,31 +42,39 @@ def onecall():
                                exclude="minutely,hourly"))
 
 
-def noaa(product, **dates):
+def noaa(product, time_zone="lst_ldt", **dates):
     """Use station-local clock time and mean lower low water as datum."""
     config = read_config()
     params = dict(product=product, station=config["noaa_station_id"], datum="MLLW",
-                  time_zone="lst_ldt", format="json", application="APTideTracker",
+                  time_zone=time_zone, format="json", application="APTideTracker",
                   units="english" if config["units"] == "imperial" else "metric", **dates)
     agent = config.get("noaa_user_agent") or "APTideTracker"
     return fetch(NOAA, params, {"User-Agent": agent})
 
 
-def water_level_24h():
-    """Return chronological timestamp and measured height pairs."""
-    now = dt.datetime.now()
-    data = noaa("water_level", begin_date=(now - dt.timedelta(days=1)).strftime("%Y%m%d %H:%M"),
-                end_date=now.strftime("%Y%m%d %H:%M"))
+def chart_levels(start, end, predicted=False):
+    """Fetch six-minute samples in UTC so clock changes do not distort the axis."""
+    product = "predictions" if predicted else "water_level"
+    options = {"interval": "6"} if predicted else {}
+    data = noaa(product, time_zone="gmt", begin_date=start.strftime("%Y%m%d %H:%M"),
+                end_date=end.strftime("%Y%m%d %H:%M"), **options)
     points = []
-    for row in data["data"]:
+    for row in data["predictions" if predicted else "data"]:
         if row.get("v") in (None, ""):
             continue
         value = float(row["v"])
-        if math.isfinite(value):
-            points.append((dt.datetime.strptime(row["t"], "%Y-%m-%d %H:%M"), value))
+        when = dt.datetime.strptime(row["t"], "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
+        if math.isfinite(value) and start <= when <= end:
+            points.append((when, value))
     if len(points) < 2 or points[-1][0] <= points[0][0]:
-        raise DataError("Insufficient observations")
+        raise DataError(f"Insufficient {product} samples")
     return points
+
+
+def water_level_24h():
+    """Return the past day of observations for the standalone API diagnostic."""
+    now = dt.datetime.now(dt.timezone.utc)
+    return chart_levels(now - dt.timedelta(days=1), now)
 
 
 def tides():
