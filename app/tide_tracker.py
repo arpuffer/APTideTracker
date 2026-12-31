@@ -6,79 +6,67 @@ import datetime as dt
 import re
 import sys
 import textwrap
-from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
-import weather_tides_api as api
-from runtime import ICONS, exclusive, read_config, write_panel
+from . import display, runtime
+from . import weather_tides_api as api
+from .display import font, label
+from .errors import DataError, TrackerError
 
 
-@lru_cache(maxsize=20)
-def font(size):
-    """Use scalable fonts even on older Raspberry Pi OS Pillow releases."""
-    return ImageFont.truetype("DejaVuSans.ttf", size)
+HISTORY = dt.timedelta(hours=6)
+OUTLOOK = dt.timedelta(hours=18)
+ERROR_ROWS = 17
 
 
-def label(draw, x, y, text, size=16, width=190):
-    """Center text within a column and clip unusually long labels."""
-    while size > 12 and draw.textlength(text, font=font(size)) > width:
-        size -= 1
-    if draw.textlength(text, font=font(size)) > width:
-        while text and draw.textlength(text + "…", font=font(size)) > width:
-            text = text[:-1]
-        text += "…"
-    draw.text((x, y), text, font=font(size), fill=0, anchor="mt")
-
-
-def icon(canvas, code, x):
+def icon(canvas: Image.Image, code: str, x: int) -> None:
     """Use only bundled OpenWeather icon names."""
     if not re.fullmatch(r"[0-9]{2}[dn]", code):
         raise ValueError("Unknown icon")
-    with Image.open(ICONS / (code + ".png")) as image:
+    with Image.open(runtime.ICON_DIR / (code + ".png")) as image:
         canvas.paste(image.resize((130, 130)), (x - 65, 45))
 
 
-def weather(canvas, draw, config, forecast, now):
+def weather(canvas: Image.Image, draw: ImageDraw.ImageDraw, config: runtime.Config,
+            forecast: api.WeatherForecast, now: dt.datetime) -> None:
     """Draw current conditions and three days of forecast data."""
     unit, speed = ("°F", "mph") if config["units"] == "imperial" else ("°C", "m/s")
-    current = forecast["current"]
-    report = current["weather"][0]
     label(draw, 200, 10, config["location_name"], 32, 380)
-    icon(canvas, report["icon"], 110)
-    label(draw, 110, 178, report["description"].title(), 19, 215)
-    label(draw, 305, 50, f"{current['temp']:.0f}{unit}", 32)
-    label(draw, 305, 89, f"Feels like {current['feels_like']:.0f}{unit}")
-    label(draw, 305, 111, f"Wind {current['wind_speed']:.1f} {speed}")
+    icon(canvas, forecast.icon, 110)
+    label(draw, 110, 178, forecast.description.title(), 19, 215)
+    label(draw, 305, 50, f"{forecast.temperature:.0f}{unit}", 32)
+    label(draw, 305, 89, f"Feels like {forecast.feels_like:.0f}{unit}")
+    label(draw, 305, 111, f"Wind {forecast.wind_speed:.1f} {speed}")
     label(draw, 200, 214, now.astimezone().strftime("Last updated %m/%d %H:%M"), 16, 380)
     for i, x in enumerate((305, 500, 700)):
-        day = forecast["daily"][i]
-        temp = day["temp"]
+        day = forecast.daily[i]
         if i:
             heading = "Tomorrow" if i == 1 else (dt.date.today() + dt.timedelta(days=2)).strftime("%A")
             label(draw, x, 15, heading, 23)
-            icon(canvas, day["weather"][0]["icon"], x)
+            icon(canvas, day.icon, x)
         label(draw, x, 178 if i else 138,
-              f"High {temp['max']:.0f}{unit}  Low {temp['min']:.0f}{unit}", 16, 175)
-        label(draw, x, 204 if i else 161, f"Precip: {day['pop']:.0%}")
+              f"High {day.high:.0f}{unit}  Low {day.low:.0f}{unit}", 16, 175)
+        label(draw, x, 204 if i else 161, f"Precip: {day.precipitation:.0%}")
     for x in (400, 600):
         draw.line((x, 10, x, 225), fill=0, width=2)
     draw.line((25, 239, 775, 239), fill=0, width=3)
 
 
-def graph(draw, start, now, end, observed, predicted, units):
+def graph(draw: ImageDraw.ImageDraw, start: dt.datetime, now: dt.datetime, end: dt.datetime,
+          observed: list[api.WaterLevel], predicted: list[api.WaterLevel], units: str) -> None:
     """Divide the chart at refresh time, independent of NOAA reporting latency."""
     unit = "ft" if units == "imperial" else "m"
     left, right, top, bottom = 220, 760, 296, 440
 
-    def x_at(when):
+    def x_at(when: dt.datetime) -> int:
         """Map elapsed UTC time to pixels, including across midnight."""
         return left + round((right - left) * ((when - start) / (end - start)))
 
     marker = x_at(now)
     label(draw, (left + marker)//2, 260, "Observed", 18, 125)
     label(draw, (marker + right)//2, 260, f"Predicted tide ({unit}, MLLW)", 18, 390)
-    values = [v for _, v in observed + predicted]
+    values = [sample.height for sample in observed + predicted]
     low, high = min(values), max(values)
     if high == low:
         high += 1
@@ -106,7 +94,8 @@ def graph(draw, start, now, end, observed, predicted, units):
               font=font(15), fill=255, anchor="mm")
 
 
-def error_screen(draw, source, reason, details=None):
+def error_screen(draw: ImageDraw.ImageDraw, source: str, reason: str,
+                 details: dict | None = None) -> None:
     """Show the final failed attempt using only the sanitized diagnostic record."""
     draw.rectangle((0, 0, 799, 479), fill=255)
     title = f"{source} unavailable"
@@ -134,14 +123,14 @@ def error_screen(draw, source, reason, details=None):
     sections = []
     clipped = False
 
-    def add(name, value):
+    def add(name: str, value: str) -> None:
         """Wrap long URLs and collapse control characters in remote text."""
         nonlocal clipped
         if not value:
             return
         text = " ".join(str(value).split())
         rows = textwrap.wrap(f"{name} {text}", width=82, break_on_hyphens=False,
-                             max_lines=17, placeholder="...")
+                             max_lines=ERROR_ROWS, placeholder="...")
         sections.append(rows)
         clipped |= bool(rows and rows[-1].endswith("..."))
 
@@ -156,7 +145,7 @@ def error_screen(draw, source, reason, details=None):
     add("Trace", " <- ".join(reversed(error["traceback"])))
 
     # Only shorten sections when the entire diagnostic exceeds the panel.
-    while sum(map(len, sections)) > 17:
+    while sum(map(len, sections)) > ERROR_ROWS:
         longest = max(sections, key=len)
         longest.pop()
         longest[-1] = longest[-1][:79] + "..."
@@ -172,17 +161,17 @@ def error_screen(draw, source, reason, details=None):
     label(draw, 400, 454, footer, 16, 760)
 
 
-def main():
+def main() -> int:
     """Render one complete update or a single error screen and return status."""
-    config = read_config()
-    canvas = Image.new("1", (800, 480), 255)
+    config = runtime.read_config()
+    canvas = display.blank_canvas()
     draw = ImageDraw.Draw(canvas)
     status = 0
     source = "Weather"
     try:
         now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
-        start = now - dt.timedelta(hours=6)
-        end = now + dt.timedelta(hours=18)
+        start = now - HISTORY
+        end = now + OUTLOOK
         weather(canvas, draw, config, api.onecall(), now)
         source = "Water level"
         observed = api.chart_levels(start, now)
@@ -193,18 +182,21 @@ def main():
         for i, (when, kind) in enumerate(api.tides()):
             name = "High" if kind == "H" else "Low"
             label(draw, 80, 301 + i * 25, f"{name}  {when:%H:%M}", 17)
-    except (api.DataError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+    except (DataError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
         status = 1
-        reason = str(exc) if isinstance(exc, api.DataError) else type(exc).__name__
+        reason = str(exc) if isinstance(exc, DataError) else type(exc).__name__
         print(f"{source} failed ({reason})", file=sys.stderr)
         error_screen(draw, source, reason, getattr(exc, "details", None))
     if config.get("dry_run", False):
         canvas.show()
     else:
-        write_panel(canvas, fast=True)
+        display.write_panel(canvas, fast=True)
     return status
 
 
 if __name__ == "__main__":
-    with exclusive():
-        raise SystemExit(main())
+    try:
+        with runtime.exclusive():
+            raise SystemExit(main())
+    except TrackerError as exc:
+        raise SystemExit(str(exc)) from None

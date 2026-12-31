@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
-if [ -f scripts/maintenance.py ]; then
-    cd scripts
+base=$(dirname "$0")
+if [ -f "$base/scripts/installation_helpers.py" ]; then
+    base="$base/scripts"
 fi
-exec /usr/bin/python3 -IB maintenance.py "$@"
+exec /usr/bin/python3 -IB "$base/installation_helpers.py" --uninstall "$@"

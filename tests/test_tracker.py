@@ -9,11 +9,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import run_once
-import runtime
-import setup_wifi as setup
-import tide_tracker as tracker
-import weather_tides_api as api
+from app import display, errors, run_once, runtime
+from app import setup_wifi as setup
+from app import tide_tracker as tracker
+from app import weather_tides_api as api
 
 
 class OneShotTests(unittest.TestCase):
@@ -24,13 +23,8 @@ class OneShotTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "config.json"
-        logs = patch.object(api.api_log, "DIRECTORY", self.path.parent / "logs")
-        logs.start()
-        self.addCleanup(logs.stop)
-        for module in (runtime, setup):
-            override = patch.object(module, "CONFIG", self.path)
-            override.start()
-            self.addCleanup(override.stop)
+        self.enterContext(patch.object(runtime, "LOG_DIR", self.path.parent / "logs"))
+        self.enterContext(patch.object(runtime, "CONFIG_PATH", self.path))
         self.data = dict(latitude="45", longitude="-123", location_name="Sample",
                          noaa_station_id="00123", noaa_user_agent="Test",
                          units="metric", openweather_api_key="fixture-only")
@@ -52,7 +46,7 @@ class OneShotTests(unittest.TestCase):
 
     def test_entry(self):
         """Setup once, skip on next invocation and allow explicit reconfiguration."""
-        with patch.object(setup, "configure", side_effect=lambda display: setup.save_config(self.data)) as configure, \
+        with patch.object(setup, "configure", side_effect=lambda display: runtime.save_config(self.data)) as configure, \
                 patch.object(tracker, "main", return_value=0) as refresh:
             self.assertEqual(run_once.run(), 0)
             configure.assert_called_once_with(True)
@@ -64,13 +58,13 @@ class OneShotTests(unittest.TestCase):
             with runtime.exclusive(), self.assertRaises(SystemExit):
                 run_once.run()
             self.path.write_text("{")
-            with self.assertRaises(ValueError):
+            with self.assertRaises(errors.ConfigurationError):
                 run_once.run()
             self.assertEqual(self.path.read_text(), "{")
 
     def test_retry(self):
         """A rejected network must leave the previous settings intact until success."""
-        setup.save_config({"extra": 5})
+        runtime.save_config({"extra": 5})
         server = MagicMock()
         def submit(portal, password):
             """Simulate two valid form submissions."""
@@ -95,7 +89,7 @@ class OneShotTests(unittest.TestCase):
 
     def test_refresh(self):
         """Exercise real drawing in memory and verify requests and failure exits."""
-        setup.save_config(self.data)
+        runtime.save_config(self.data)
         today = dt.date.today().isoformat()
         conditions = dict(temp=11, feels_like=10, wind_speed=5,
                           weather=[dict(icon="01d", description="clear")])
@@ -110,7 +104,7 @@ class OneShotTests(unittest.TestCase):
         levels = dict(data=[sample(-5, "-1"), sample(-1, "1")])
         predictions = dict(predictions=[sample(1, "1"), sample(17, "0")])
         tides = dict(predictions=[dict(t=today+" 02:30", type="H")])
-        with patch.object(api.requests, "get") as get, patch.object(tracker, "write_panel") as write:
+        with patch.object(api.requests, "get") as get, patch.object(display, "write_panel") as write:
             get.return_value = api.requests.Response()
             get.return_value._content = b'{}'
             get.return_value.status_code = 200
@@ -171,15 +165,18 @@ class OneShotTests(unittest.TestCase):
         panel = driver.epd7in5_V2.EPD.return_value
         panel.init_fast.return_value = 0
         panel.display.side_effect = OSError("test")
-        with patch.dict("sys.modules", {"waveshare_epd": driver}), self.assertRaises(OSError):
-            runtime.write_panel(None, fast=True)
+        panel.sleep.side_effect = RuntimeError("test cleanup failure")
+        with patch.dict("sys.modules", {"lib.waveshare_epd": driver}):
+            with self.assertRaises(errors.DisplayError) as raised:
+                display.write_panel(display.blank_canvas(), fast=True)
+        self.assertIs(raised.exception.__cause__, panel.display.side_effect)
         panel.sleep.assert_called_once()
 
     def test_http_failure(self):
         """Do not print the API key or reopen setup when the service rejects it."""
-        setup.save_config(self.data)
+        runtime.save_config(self.data)
         with patch.object(api.requests, "get") as get, patch.object(setup, "configure") as configure, \
-                patch.object(tracker, "write_panel"), patch("sys.stderr") as errors:
+                patch.object(display, "write_panel"), patch("sys.stderr") as errors:
             get.return_value = api.requests.Response()
             get.return_value._content = b'{}'
             get.return_value.status_code = 401
@@ -199,3 +196,82 @@ class OneShotTests(unittest.TestCase):
             self.assertEqual(security.get("pmf"), "1" if hotspot else None)
             self.assertEqual(security["key-mgmt"], "wpa-psk")
             self.assertEqual(security["proto"], "rsn;")
+
+    def test_setup_screens(self):
+        """Both QR states and the final clear use the shared monochrome canvas."""
+        qr = MagicMock()
+        qr.QRCode.return_value.make_image.return_value = tracker.Image.new("1", (41, 41), 0)
+        with patch.dict("sys.modules", {"qrcode": qr}), patch.object(display, "write_panel") as write:
+            setup.display("test-only")
+            setup.display("test-only", "00:00:00:00:00:01")
+            setup.display(None)
+        self.assertEqual(write.call_count, 3)
+        for call in write.call_args_list:
+            image = call.args[0]
+            self.assertEqual(image.size, (800, 480))
+            self.assertEqual(image.mode, "1")
+        self.assertEqual(image.getextrema(), (255, 255))
+        payloads = [call.args[0] for call in qr.QRCode.return_value.add_data.call_args_list]
+        self.assertEqual(payloads, ["WIFI:T:WPA;S:TideTracker-Setup;P:test-only;;",
+                                    "http://10.42.0.1:8080/"])
+
+    def test_refresh_modes(self):
+        """The shared writer defaults to fast refresh and sleeps after either mode."""
+        for options, method in (({}, "init_fast"), ({"fast": False}, "init")):
+            with self.subTest(method=method):
+                driver = MagicMock()
+                panel = driver.epd7in5_V2.EPD.return_value
+                getattr(panel, method).return_value = 0
+                with patch.dict("sys.modules", {"lib.waveshare_epd": driver}):
+                    display.write_panel(display.blank_canvas(), **options)
+                getattr(panel, method).assert_called_once()
+                panel.display.assert_called_once_with(panel.getbuffer.return_value)
+                panel.sleep.assert_called_once()
+
+    def test_forecast_fields(self):
+        """Keep weather values and the current icon separate from future icons."""
+        current = dict(temp=-2, feels_like=-5, wind_speed=4,
+                       weather=[dict(icon="01n", description="clear sky")])
+        daily = [dict(temp=dict(min=-3, max=4), pop=0.25, weather=[dict(icon=icon)])
+                 for icon in ("01d", "03d", "09d")]
+        forecast = api.parse_weather(dict(current=current, daily=daily))
+        self.assertEqual(forecast.temperature, -2)
+        self.assertEqual(forecast.icon, "01n")
+        self.assertEqual(forecast.daily[1], api.DailyForecast(-3, 4, 0.25, "03d"))
+        current["temp"] = float("nan")
+        with self.assertRaises(errors.WeatherError):
+            api.parse_weather(dict(current=current, daily=daily))
+
+    def test_missing_spi(self):
+        """A missing Pi device should produce an actionable console message."""
+        driver = MagicMock()
+        driver.epd7in5_V2.EPD.return_value.init_fast.side_effect = FileNotFoundError()
+        with patch.dict("sys.modules", {"lib.waveshare_epd": driver}):
+            with self.assertRaisesRegex(errors.DisplayError, "spidev0"):
+                display.write_panel(display.blank_canvas())
+
+    def test_setup_display_failure(self):
+        """Remove the hotspot without attempting another write to a broken panel."""
+        mask = os.umask(0o077)
+        self.addCleanup(os.umask, mask)
+        with (patch.object(os, "geteuid", return_value=0),
+              patch.object(setup.shutil, "which", return_value="iw"),
+              patch.object(setup, "Portal"), patch.object(setup, "display") as clear,
+              patch.object(setup, "nm"), patch.object(setup, "profile", return_value=("ap",)),
+              patch.object(setup, "remove_profile") as remove,
+              patch.object(setup, "serve_setup", side_effect=errors.DisplayError("test"))):
+            with self.assertRaises(errors.DisplayError):
+                setup.configure(True)
+            remove.assert_called_once_with(("ap",))
+            clear.assert_not_called()
+
+    def test_network_error(self):
+        """Report failed NetworkManager commands without printing their arguments."""
+        mask = os.umask(0o077)
+        self.addCleanup(os.umask, mask)
+        with (patch.object(os, "geteuid", return_value=0),
+              patch.object(setup.shutil, "which", return_value="iw"),
+              patch.object(setup, "nm", side_effect=subprocess.CalledProcessError(1, "fixture-only"))):
+            with self.assertRaisesRegex(errors.NetworkSetupError, "wlan0") as raised:
+                setup.configure(True)
+            self.assertNotIn("fixture-only", str(raised.exception))

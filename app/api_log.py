@@ -5,17 +5,14 @@ import json
 import logging
 from logging.handlers import RotatingFileHandler
 import os
-from pathlib import Path
 import re
 import sys
 import time
 import traceback
 from urllib.parse import quote, quote_plus, urlencode
 
-from runtime import INSTALLED
+from . import runtime
 
-DIRECTORY = (Path("/var/log/aptidetracker") if INSTALLED else
-             Path.home() / ".local/state/aptidetracker")
 MAX_BYTES = 5 * 1024 * 1024
 BODY_LIMIT = 64 * 1024
 MASK = "[REDACTED]"
@@ -112,15 +109,16 @@ def record(url, params, headers, response, attempt, started, error=None):
                               for frame in traceback.extract_tb(error.__traceback__)],
             }
         entry = details
-        DIRECTORY.mkdir(mode=0o700, parents=True, exist_ok=True)
-        handler = PrivateHandler(DIRECTORY / "api-errors.log", maxBytes=MAX_BYTES,
+        runtime.LOG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = runtime.LOG_DIR / "api-errors.log"
+        handler = PrivateHandler(path, maxBytes=MAX_BYTES,
                                  backupCount=5, encoding="utf-8")
         try:
             message = json.dumps(entry, ensure_ascii=False)
             handler.emit(logging.LogRecord("api", logging.ERROR, "", 0, message, (), None))
         finally:
             handler.close()
-        entry["log_path"] = str(DIRECTORY / "api-errors.log")
+        entry["log_path"] = str(path)
     except Exception:
         print("Could not write API diagnostics.", file=sys.stderr)
     return entry

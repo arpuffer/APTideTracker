@@ -1,34 +1,75 @@
-"""Shared installation paths, configuration and panel ownership."""
+"""Application paths, configuration persistence and process locking."""
 import fcntl
 import json
 import os
-import sys
+import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
-MODULE_DIR = Path(__file__).resolve().parent
-ROOT = MODULE_DIR.parent if MODULE_DIR.name == "app" else MODULE_DIR
-ICONS = ROOT / "assets/icons" if MODULE_DIR.name == "app" else ROOT / "images/icon"
-INSTALLED = ROOT == Path("/opt/aptidetracker")
-CONFIG = (Path("/etc/aptidetracker") if INSTALLED else ROOT) / "config.json"
+from .errors import ConfigurationError
+
+# Preserve unknown keys when saving settings from the portal.
+Config = dict[str, Any]
+
+APP_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = APP_DIR.parent
+INSTALLED = PROJECT_ROOT == Path("/opt/aptidetracker")
+CONFIG_PATH = (Path("/etc/aptidetracker") if INSTALLED else PROJECT_ROOT) / "config.json"
+LOG_DIR = Path("/var/log/aptidetracker") if INSTALLED else Path.home() / ".local/state/aptidetracker"
+ICON_DIR = PROJECT_ROOT / "assets/icons"
+if not ICON_DIR.is_dir():
+    # Installed and staged builds retain the original Pi asset layout.
+    ICON_DIR = PROJECT_ROOT / "images/icon"
 
 
-def read_config():
+def read_config() -> Config:
     """Treat a missing file as first use, but never replace malformed JSON."""
-    if CONFIG.is_symlink():
-        raise ValueError("Use a regular config.json file")
-    if not CONFIG.exists():
+    if CONFIG_PATH.is_symlink():
+        raise ConfigurationError("Use a regular config.json file")
+    if not CONFIG_PATH.exists():
         return {}
-    data = json.loads(CONFIG.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise ConfigurationError("Invalid JSON in config.json") from exc
+    except OSError as exc:
+        raise ConfigurationError("Cannot read config.json") from exc
     if not isinstance(data, dict) or not isinstance(data.get("dry_run", False), bool):
-        raise ValueError("Expected a JSON object with optional boolean dry_run")
+        raise ConfigurationError("Expected a JSON object with optional boolean dry_run")
     return data
 
 
+def save_config(data: Config) -> None:
+    """Replace atomically and retain the tracker user's access after sudo."""
+    try:
+        _replace_config(data)
+    except OSError as exc:
+        raise ConfigurationError("Cannot save config.json") from exc
+
+
+def _replace_config(data: Config) -> None:
+    """Write a private temporary file on the same filesystem as the config."""
+    owner = CONFIG_PATH.stat() if CONFIG_PATH.exists() else CONFIG_PATH.parent.stat()
+    fd, name = tempfile.mkstemp(dir=CONFIG_PATH.parent)
+    path = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            json.dump(data, out, indent=4, ensure_ascii=False)
+            out.write("\n")
+            out.flush()
+            os.fsync(out.fileno())
+        os.chown(path, owner.st_uid, owner.st_gid)
+        os.replace(path, CONFIG_PATH)
+    finally:
+        path.unlink(missing_ok=True)
+
+
 @contextmanager
-def exclusive():
+def exclusive() -> Iterator[None]:
     """Lock the directory since setup atomically replaces the JSON inode."""
-    fd = os.open(CONFIG.parent, os.O_DIRECTORY | os.O_RDONLY)
+    fd = os.open(CONFIG_PATH.parent, os.O_DIRECTORY | os.O_RDONLY)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -37,23 +78,3 @@ def exclusive():
         yield
     finally:
         os.close(fd)
-
-
-def write_panel(image, fast=True):
-    """Power down after each write, including failed transfers."""
-    if str(ROOT / "lib") not in sys.path:
-        sys.path.insert(0, str(ROOT / "lib"))
-    from waveshare_epd import epd7in5_V2
-    epd = epd7in5_V2.EPD()
-    if (epd.init_fast() if fast else epd.init()) != 0:
-        raise RuntimeError("Display initialization failed")
-    try:
-        epd.display(epd.getbuffer(image))
-    except TimeoutError:
-        # ReadBusy already powered down the panel after exhausting its polls.
-        raise
-    except BaseException:
-        epd.sleep()
-        raise
-    else:
-        epd.sleep()

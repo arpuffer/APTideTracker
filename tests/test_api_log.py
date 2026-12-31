@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 import requests
 
-import tide_tracker as tracker
-import api_log
-import weather_tides_api as api
+from app import tide_tracker as tracker
+from app import api_log
+from app import weather_tides_api as api
 
 
 class DiagnosticsTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.params = {"appid": "fixture+key/123", "units": "metric"}
         self.get = self.enterContext(patch.object(requests, "get"))
         self.enterContext(patch.object(api.time, "sleep"))
-        self.enterContext(patch.object(api_log, "DIRECTORY", self.logs))
+        self.enterContext(patch.object(api_log.runtime, "LOG_DIR", self.logs))
         self.enterContext(patch.dict(os.environ, APTIDETRACKER_API_DEBUG="0"))
 
     def response(self, status, body):
@@ -82,8 +82,9 @@ class DiagnosticsTests(unittest.TestCase):
         """Log errors returned with a successful HTTP status."""
         self.get.return_value = self.response(200, '{"predictions":[]}')
         with patch.object(api, "read_config", return_value={"units":"metric", "noaa_station_id":"001"}):
-            with self.assertRaises(api.DataError):
+            with self.assertRaises(api.TideError) as raised:
                 api.tides()
+        self.assertEqual(raised.exception.details["response"]["status"], 200)
         entry, = self.entries()
         self.assertEqual(entry["service"], "NOAA")
         self.assertEqual(entry["request"]["params"]["interval"], "hilo")
@@ -109,7 +110,7 @@ class DiagnosticsTests(unittest.TestCase):
         """A broken log directory cannot replace the original API error."""
         self.logs.touch()
         self.get.return_value = self.response(400, "fixture+key/123")
-        with patch("sys.stderr") as output, self.assertRaisesRegex(api.DataError, "HTTP 400"):
+        with patch("sys.stderr") as output, self.assertRaisesRegex(api.WeatherError, "HTTP 400"):
             api.fetch(api.WEATHER, self.params)
         self.assertNotIn("fixture", str(output.write.call_args_list))
 

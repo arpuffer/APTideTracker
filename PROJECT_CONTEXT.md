@@ -12,22 +12,30 @@ See [README.md](README.md) for installation and invocation.
 ## Current code
 
 The [checkout layout](docs/layout.md) separates application modules, scripts,
-tests and assets. The Pi installation layout remains unchanged. Local settings
+tests and assets. Application modules install in `/opt/aptidetracker/app/`.
+Upgrades remove the six old top-level application modules. In a checkout,
+run modules from the repository root with `python3 -m app.run_once` or
+`python3 -m app.setup_wifi`. Local settings
 belong in the checkout root. Use `config.example.json` as the blank template.
 Confirm `git check-ignore config.json` succeeds before adding real credentials.
 
 - `install.sh` installs OS packages, code under `/opt/aptidetracker` and the
   `aptidetracker` launcher under `/usr/local/bin`. It never starts the tracker.
+  Install and purge share the runtime lock. The installer validates the payload
+  and existing config before updating, skips APT when dependencies are present,
+  and records additions even on partial APT failure. File replacement errors
+  trigger rollback of application files. APT and SPI changes persist.
   If `/dev/spidev0.0` is missing, a live install runs `raspi-config nonint do_spi 0`
   and advises a reboot if needed. Staged installs skip SPI. Purge leaves SPI enabled.
   Verify activation and persistence across a reboot on the Pi.
-- `uninstall.sh --purge` runs `maintenance.py` under the installation lock.
+- `uninstall.sh --purge` runs `installation_helpers.py` under the installation lock.
   It removes generated NetworkManager profiles by filename, UUID and ID, the
   launcher, app and private settings. APT additions are recorded across installs.
   Purge checks the simulated plan for collateral changes and keeps APT confirmation.
   Older installs have no package record. Use `--keep-packages` to skip APT.
 - `runtime.py` selects `/etc/aptidetracker/config.json` when installed and
-  root-level `config.json` in a checkout. All entry points use the same reader. A directory
+  root-level `config.json` in a checkout. It owns atomic saves and resolves the
+  icon and diagnostic log directories. A directory
   lock excludes concurrent setup and refresh processes sharing that directory.
   Do not run an old checkout alongside the installation.
 - `run_once.py` opens setup on missing or incomplete settings or with
@@ -45,8 +53,16 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
   17 detail rows. Text bounds and redaction were tested offline. Confirm
   readability and live provider errors on the Pi when available.
 - `weather_tides_api.py` uses Requests directly for OpenWeather and NOAA CO-OPS.
-  Set the Pi time zone to match the station. A populated config cannot prove
+  The dashboard receives immutable WeatherForecast and DailyForecast records
+  plus WaterLevel and TideEvent named tuples. The standalone API diagnostic
+  prints the parsed records. Set the Pi time zone to match the station. A populated config cannot prove
   NetworkManager has a working profile. Use `--setup` to replace credentials.
+- `errors.py` groups expected failures under TrackerError. WeatherError and
+  TideError retain the final redacted diagnostics. Configuration, setup and
+  display errors produce concise console messages. Setup skips the final
+  screen clear if a panel transfer failed, but still removes the hotspot.
+- `display.py` owns the shared canvas, font and label helpers, refresh modes
+  and panel sleep. It imports the Waveshare driver only on physical writes.
 - `tide_tracker.py` uses Pillow, DejaVu Sans and assets/icons for the 800 × 480
   screen. The chart spans six hours of observations and 18 hours of six-minute
   NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
@@ -117,6 +133,14 @@ NetworkManager defaults. Verify the first QR and full setup flow on the Pi.
 | `noaa_user_agent` | Editable and saved. Sent as the NOAA HTTP User-Agent. Use printable ASCII. |
 | `dry_run` | Optional boolean, defaults to false. Hidden and preserved during setup. |
 
+## Remaining cleanup phases
+
+5. Restructure the documentation.
+6. Add automated testing through GitHub Actions.
+7. Run regression tests on the Raspberry Pi.
+8. Use the configured latitude and longitude to determine `location_name`
+   and find the nearest NOAA tide station for `noaa_station_id`.
+
 ## Deferred until after manual testing
 
 No scheduled tracker refresh, startup integration or persistent failure state. Future work includes automatic startup and setup after 12 continuous
@@ -130,9 +154,18 @@ synthetic API responses, in-memory drawing and staged installs. It covers settin
 preservation, retry, client selection, error exits, lock contention and panel sleep.
 Staged purge tests exercise duplicate and
 unloaded profiles, package tracking, collateral removal checks and active locks.
-Live APT and NetworkManager removal still need Pi verification.
+Phase 4 passed 39 offline tests, including simulated write failures, partial
+APT installs, SPI checks and staged purge. Upgrading a temporary installation
+from 206587d preserved fixture settings, logs and all 18 icons. Live APT,
+SPI and NetworkManager removal still need Pi verification.
 The Windows handoff reported earlier simulated QR decoding. Current physical QR
 scanning, NetworkManager, live APIs and panel behavior remain unverified.
+
+The package refactor passed 34 offline tests and a staged upgrade from
+206587d. Fixture settings and all 18 icons were preserved. Synthetic metric
+and imperial dashboard renders matched the original pixel for pixel. QR state
+tests used a mock generator. Verify scannability, Wi-Fi handoff and physical
+refresh after reinstalling on the Pi.
 
 ### Raspberry Pi checklist
 
@@ -166,4 +199,4 @@ sudo aptidetracker
    home profiles in NetworkManager.
 
 For troubleshooting, run `sudo journalctl -fu NetworkManager` in a second console.
-To isolate networking from display problems, run `sudo python3 /opt/aptidetracker/setup_wifi.py` and use the credentials printed on the Pi console.
+To isolate networking from display problems, run `cd /opt/aptidetracker && sudo python3 -m app.setup_wifi` and use the credentials printed on the Pi console.

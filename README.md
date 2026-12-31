@@ -56,6 +56,10 @@ Installation alone starts nothing. It installs OS packages, copies the app to
 `/opt/aptidetracker`, and installs `/usr/local/bin/aptidetracker`. The private
 `/etc/aptidetracker/config.json` starts empty. Reinstalling preserves it.
 The installer never copies the checkout's config or changes existing jobs.
+Run the same command to upgrade. First let setup or refresh finish. The
+installer refuses malformed settings and skips APT when all dependencies
+are installed. If replacing files fails, it restores the previous files.
+Package and SPI changes can remain after a failure.
 
 1. Scan the first QR code to join **TideTracker-Setup**. Stay connected when
    your phone reports no internet.
@@ -77,7 +81,7 @@ sudo aptidetracker --setup --console  # Print setup details instead of QR screen
 ```
 
 Console mode still uses the panel for the final refresh. To test only networking
-without the panel, run `sudo python3 /opt/aptidetracker/setup_wifi.py` locally.
+without the panel, run `cd /opt/aptidetracker && sudo python3 -m app.setup_wifi` locally.
 Leave the key blank to retain a saved key. Wi-Fi credentials stay in NetworkManager.
 The main installer leaves scheduling disabled.
 
@@ -162,6 +166,17 @@ removes the package history.
 
 ## Local development
 
+To test installation and purge in WSL without sudo, use a fresh temporary
+directory. Both commands skip system package, networking and SPI operations.
+
+```sh
+stage=$(mktemp -d)
+./install.sh --stage "$stage"
+./uninstall.sh --purge --stage "$stage"
+```
+
+From the checkout root, use `python3 -m app.run_once --help` and
+`python3 -m app.setup_wifi --help` for the application commands.
 See the [repository layout](docs/layout.md). The Pi installer never copies
 local settings. For a fresh checkout, create a private development config
 from the template if needed. The command preserves an existing file.

@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import install_mitigations as wifi
-import maintenance
+from scripts import install_mitigations as wifi
+from scripts import installation_helpers
 
 
 class WatchdogTests(unittest.TestCase):
@@ -57,7 +57,7 @@ fi'''
         self.assertLess(trace.index("device disconnect wlan0"), trace.index("sleep 2"))
         self.assertLess(trace.index("sleep 2"), trace.index("device connect wlan0"))
 
-    @patch("install_mitigations.subprocess.run")
+    @patch("scripts.install_mitigations.subprocess.run")
     def test_install_purge(self, run):
         """Repeat installation and purge without creating duplicate jobs."""
         run.return_value = subprocess.CompletedProcess([], 0, "", "")
@@ -66,11 +66,11 @@ fi'''
             wifi.install(self.root, "sagatide")
         self.assertEqual(self.job.read_text(), wifi.schedule("sagatide"))
         self.assertEqual(self.job.stat().st_mode & 0o777, 0o644)
-        maintenance.purge(self.root)
+        installation_helpers.purge(self.root)
         self.assertFalse(self.job.exists())
         self.assertFalse(self.check.exists())
 
-    @patch("install_mitigations.subprocess.run")
+    @patch("scripts.install_mitigations.subprocess.run")
     def test_existing(self, run):
         """Respect external schedules and custom script content."""
         run.return_value = subprocess.CompletedProcess([], 0, f"0 * * * * /{wifi.CHECK}", "")

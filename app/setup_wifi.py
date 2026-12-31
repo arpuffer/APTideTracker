@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """One-shot Tide Tracker setup on Raspberry Pi OS with NetworkManager.
 
-Run sudo python3 setup_wifi.py locally. Switching wlan0 drops Wi-Fi SSH.
+Run sudo python3 -m app.setup_wifi locally. Switching wlan0 drops Wi-Fi SSH.
 Join the printed network, then open http://10.42.0.1:8080/ manually.
 The optional --display flag needs iw, qrcode, Pillow and the project EPD driver.
 Keep config.json out of commits once it contains real credentials.
 """
 
 import argparse
-import json
 import os
 import re
 import secrets
 import shutil
 import socket
 import subprocess
-import tempfile
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from runtime import CONFIG, exclusive, read_config, write_panel
+from . import runtime
+from .errors import DisplayError, NetworkSetupError, TrackerError
 
 IP, PORT = "10.42.0.1", 8080
 URL = f"http://{IP}:{PORT}"
@@ -40,24 +39,7 @@ FIELDS = {
 }
 
 
-def save_config(data):
-    """Replace atomically and retain the tracker user's access after sudo."""
-    owner = CONFIG.stat() if CONFIG.exists() else CONFIG.parent.stat()
-    fd, name = tempfile.mkstemp(dir=CONFIG.parent)
-    path = Path(name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as out:
-            json.dump(data, out, indent=4, ensure_ascii=False)
-            out.write("\n")
-            out.flush()
-            os.fsync(out.fileno())
-        os.chown(path, owner.st_uid, owner.st_gid)
-        os.replace(path, CONFIG)
-    finally:
-        path.unlink(missing_ok=True)
-
-
-def validate(form, old):
+def validate(form: dict[str, str], old: runtime.Config) -> tuple[str, str, runtime.Config]:
     """Keep coordinates and station IDs as strings, as expected by the tracker."""
     network, password = form.get("ssid", ""), form.get("password", "")
     if not 1 <= len(network.encode()) <= 32 or not network.isprintable():
@@ -67,7 +49,7 @@ def validate(form, old):
     return network, password, settings(form, old)
 
 
-def settings(form, old):
+def settings(form: dict[str, str], old: runtime.Config) -> runtime.Config:
     """Validate application settings independently of the home credentials."""
     data = old.copy()
     for name, label in FIELDS.items():
@@ -92,7 +74,7 @@ def settings(form, old):
     return data
 
 
-def page(data, token, error=""):
+def page(data: runtime.Config, token: str, error: str = "") -> str:
     """Render locally without sending stored secrets to the browser."""
     body = """<!doctype html><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
@@ -196,13 +178,13 @@ class Portal(HTTPServer):
         return client, address
 
 
-def nm(*args):
+def nm(*args: str) -> None:
     """Only pass profile IDs and paths to nmcli, never passwords."""
     subprocess.run(["nmcli", "--wait", "35", *args], check=True, timeout=45,
                    stdout=subprocess.DEVNULL)
 
 
-def profile(network, password, hotspot=False):
+def profile(network: str, password: str, hotspot: bool = False) -> tuple[str, Path]:
     """Load a private NetworkManager keyfile with autoconnect initially disabled."""
     uid = str(uuid.uuid4())
     folder = Path("/run" if hotspot else "/etc") / "NetworkManager/system-connections"
@@ -249,7 +231,7 @@ method={'disabled' if hotspot else 'auto'}
         raise
 
 
-def remove_profile(item):
+def remove_profile(item: tuple[str, Path]) -> None:
     """Remove only a profile created by this invocation."""
     uid, path = item
     try:
@@ -258,7 +240,7 @@ def remove_profile(item):
         path.unlink(missing_ok=True)
 
 
-def connected_device(current):
+def connected_device(current: str | None) -> str | None:
     """Keep the same client on screen until it leaves, even if others join."""
     try:
         stations = subprocess.check_output(
@@ -278,7 +260,7 @@ def connected_device(current):
     return current if current in clients else next(iter(clients), None)
 
 
-def serve_setup(server, password):
+def serve_setup(server: Portal, password: str | None) -> None:
     """Poll Wi-Fi independently of HTTP traffic. Only refresh on state changes."""
     if not password:
         while server.result is None:
@@ -303,11 +285,13 @@ def serve_setup(server, password):
         refresh.result()
 
 
-def display(password, device=None):
+def display(password: str | None, device: str | None = None) -> None:
     """Show one scannable action at a time, or clear the panel on exit."""
     import qrcode
-    from PIL import Image, ImageDraw, ImageFont
-    canvas = Image.new("1", (800, 480), 255)
+    from PIL import Image, ImageDraw
+    from .display import blank_canvas, font, write_panel
+
+    canvas = blank_canvas()
     if password:
         if device:
             payload = f"{URL}/"
@@ -321,33 +305,41 @@ def display(password, device=None):
         qr.add_data(payload)
         code = qr.make_image().convert("1")
         # Scale by whole modules, retaining a four-module white border.
-        side = (400 // code.width) * code.width
+        half = canvas.width // 2
+        side = (half // code.width) * code.width
         code = code.resize((side, side), resample=Image.Resampling.NEAREST)
-        canvas.paste(code, ((400-side)//2, (480-side)//2))
+        canvas.paste(code, ((half-side)//2, (canvas.height-side)//2))
         draw = ImageDraw.Draw(canvas)
         for text, y, size in ((heading, 110, 33), (hint, 270, 24)):
-            font = ImageFont.truetype("DejaVuSans.ttf", size)
-            draw.multiline_text((408, y), text, font=font, fill=0, spacing=12)
+            draw.multiline_text((408, y), text, font=font(size), fill=0, spacing=12)
     write_panel(canvas)
 
 
-def main():
+def main() -> None:
     """Run standalone onboarding only."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--display", action="store_true", help="Show Wi-Fi QR on e-paper")
     args = parser.parse_args()
-    with exclusive():
+    with runtime.exclusive():
         configure(args.display)
 
 
-def configure(show_display):
+def configure(show_display: bool) -> None:
     """Run setup under the caller's exclusive lock."""
     if not hasattr(os, "geteuid") or os.geteuid():
         raise SystemExit("Run with sudo on Raspberry Pi OS.")
     if show_display and not shutil.which("iw"):
         raise SystemExit("Install iw to detect connected Wi-Fi devices.")
+    try:
+        _configure(show_display)
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise NetworkSetupError("Wi-Fi setup failed. Check wlan0 and NetworkManager.") from exc
+
+
+def _configure(show_display: bool) -> None:
+    """Keep the setup hotspot available until home network activation succeeds."""
     os.umask(0o077)
-    data = read_config()
+    data = runtime.read_config()
     password = secrets.token_hex(8)
     if not show_display:
         if not os.isatty(1):
@@ -372,7 +364,7 @@ def configure(show_display):
                 nm("connection", "up", "uuid", home[0])
                 nm("connection", "modify", "uuid", home[0],
                    "connection.autoconnect", "yes", "connection.autoconnect-priority", "100")
-                save_config(updated)
+                runtime.save_config(updated)
                 keep = True
                 print("Wi-Fi connected and config.json saved.")
                 break
@@ -382,6 +374,10 @@ def configure(show_display):
             finally:
                 if home and not keep:
                     remove_profile(home)
+    except DisplayError:
+        # Clearing a failed panel would retry the same hardware operation.
+        show_display = False
+        raise
     finally:
         try:
             remove_profile(ap)
@@ -393,5 +389,7 @@ def configure(show_display):
 if __name__ == "__main__":
     try:
         main()
+    except TrackerError as exc:
+        raise SystemExit(str(exc)) from None
     except KeyboardInterrupt:
         pass

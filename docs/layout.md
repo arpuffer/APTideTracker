@@ -5,14 +5,33 @@
 | `app/` | One-shot launcher, dashboard, Wi-Fi setup, API and logging code |
 | `assets/icons/` | Weather icons |
 | `lib/waveshare_epd/` | Bundled Waveshare driver and native libraries |
-| `scripts/` | Pi command wrapper, maintenance, optional watchdog and USB console |
+| `scripts/` | Pi command wrapper, `installation_helpers.py`, optional watchdog and USB console |
 | `tests/` | Offline unittest suite |
 | `config.example.json` | Development template with no credentials |
 | `install.sh`, `uninstall.sh` | Installation and purge entry points |
 
-Run `python3 -B -m unittest` from the checkout root. Run direct application
-commands by path, for example `python3 app/run_once.py --help`.
+## Running from a checkout
 
-The installer copies the selected modules directly into `/opt/aptidetracker`
-and the icons into its `images/icon/` directory. The installed launcher,
-configuration, API logs and Pi commands retain their original locations.
+Run commands from the repository root using the package name. This keeps
+the same imports for development, tests and deployed code.
+
+```sh
+python3 -m app.run_once --help
+python3 -m app.setup_wifi --help
+python3 -B -m unittest
+```
+
+The checkout reads `config.json` at the repository root and uses
+`assets/icons/`. The shared runtime module owns configuration reads, atomic
+writes and the process lock. The display module provides a one-bit canvas,
+font helpers and panel writes. The driver loads only on a physical write.
+
+## Installed commands
+
+The installer puts the Python package in `/opt/aptidetracker/app/`. The
+`aptidetracker` command runs `python3 -m app.run_once` from its parent directory.
+For standalone setup with both QR screens, run `cd /opt/aptidetracker && sudo python3 -m app.setup_wifi --display`.
+
+Icons remain in `/opt/aptidetracker/images/icon/`, drivers in
+`/opt/aptidetracker/lib/`, configuration in `/etc/aptidetracker/config.json`
+and logs in `/var/log/aptidetracker/`.
