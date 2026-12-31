@@ -36,9 +36,9 @@ def weather(canvas: Image.Image, draw: ImageDraw.ImageDraw, config: runtime.Conf
     icon(canvas, forecast.icon, 110)
     label(draw, 110, 178, forecast.description.title(), 19, 215)
     label(draw, 305, 50, f"{forecast.temperature:.0f}{unit}", 32)
-    label(draw, 305, 89, f"Feels like {forecast.feels_like:.0f}{unit}")
+    label(draw, 305, 89, f"Feels: {forecast.feels_like:.0f}{unit}")
     label(draw, 305, 111, f"Wind {forecast.wind_speed:.1f} {speed}")
-    label(draw, 200, 214, now.astimezone().strftime("Last updated %m/%d %H:%M"), 16, 380)
+    label(draw, 200, 214, now.astimezone().strftime("updated %m/%d %H:%M"), 16, 380)
     for i, x in enumerate((305, 500, 700)):
         day = forecast.daily[i]
         if i:
@@ -46,7 +46,7 @@ def weather(canvas: Image.Image, draw: ImageDraw.ImageDraw, config: runtime.Conf
             label(draw, x, 15, heading, 23)
             icon(canvas, day.icon, x)
         label(draw, x, 178 if i else 138,
-              f"High {day.high:.0f}{unit}  Low {day.low:.0f}{unit}", 16, 175)
+              f"▲ {day.high:.0f}{unit}  ▼ {day.low:.0f}{unit}", 16, 175)
         label(draw, x, 204 if i else 161, f"Precip: {day.precipitation:.0%}")
     for x in (400, 600):
         draw.line((x, 10, x, 225), fill=0, width=2)
@@ -55,11 +55,11 @@ def weather(canvas: Image.Image, draw: ImageDraw.ImageDraw, config: runtime.Conf
 
 def tide_table(draw: ImageDraw.ImageDraw, tides: list[api.TideEvent], today: api.DailyForecast) -> None:
     """Keep the solar rows fixed below the variable number of high and low tides."""
-    label(draw, 80, 255, "Today's tides", 20, 150)
+    label(draw, 80, 255, "Tides", 20, 150)
     spacing = min(24, 102 // max(1, len(tides)))
     for i, (when, kind) in enumerate(tides):
-        name = "High" if kind == "H" else "Low"
-        label(draw, 80, 289 + i * spacing, f"{name}  {when:%H:%M}", min(17, spacing - 1))
+        symbol = "▲" if kind == "H" else "▼"
+        label(draw, 80, 289 + i * spacing, f"{symbol}  {when:%H:%M}", min(17, spacing - 1))
     draw.line((20, 394, 140, 394), fill=0)
     for y, name, event in ((407, "Sunrise", today.sunrise), (433, "Sunset", today.sunset)):
         clock = event.astimezone().strftime("%H:%M") if event else "--:--"
@@ -81,10 +81,9 @@ def hatch_night(draw: ImageDraw.ImageDraw, path: list[tuple[int, int]], bottom: 
 
 
 def graph(draw: ImageDraw.ImageDraw, start: dt.datetime, now: dt.datetime, end: dt.datetime,
-          observed: list[api.WaterLevel], predicted: list[api.WaterLevel], units: str,
+          observed: list[api.WaterLevel], predicted: list[api.WaterLevel],
           daily: tuple[api.DailyForecast, ...]) -> None:
     """Divide the chart at refresh time, independent of NOAA reporting latency."""
-    unit = "ft" if units == "imperial" else "m"
     left, right, top, bottom = 220, 760, 296, 440
 
     def x_at(when: dt.datetime) -> int:
@@ -109,8 +108,8 @@ def graph(draw: ImageDraw.ImageDraw, start: dt.datetime, now: dt.datetime, end: 
             night.add(x)
 
     marker = x_at(now)
-    label(draw, (left + marker)//2, 253, "Observed", 18, 125)
-    label(draw, (marker + right)//2, 253, f"Predicted tide ({unit}, MLLW)", 18, 390)
+    label(draw, (left + marker)//2, 253, "Observed", 16, 125)
+    label(draw, (marker + right)//2, 253, "Predicted", 16, 390)
     values = [sample.height for sample in observed + predicted]
     low, high = min(values), max(values)
     if high == low:
@@ -226,7 +225,7 @@ def main() -> int:
         observed = api.chart_levels(start, now)
         source = "Tide prediction"
         predicted = api.chart_levels(now, end, predicted=True)
-        graph(draw, start, now, end, observed, predicted, config["units"], forecast.daily)
+        graph(draw, start, now, end, observed, predicted, forecast.daily)
         tide_table(draw, api.tides(), forecast.daily[0])
     except (DataError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
         status = 1

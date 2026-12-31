@@ -64,7 +64,8 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
 - `display.py` owns the shared canvas, font and label helpers, refresh modes
   and panel sleep. It imports the Waveshare driver only on physical writes.
 - `tide_tracker.py` uses Pillow, DejaVu Sans and assets/icons for the 800 × 480
-  screen. The chart spans six hours of observations and 18 hours of six-minute
+  screen. Forecast temperatures and tide times use ▲ for highs and ▼ for lows.
+  The chart spans six hours of observations and 18 hours of six-minute
   NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
   The badge shows only HH:MM. The existing OpenWeather response supplies
   sunrise and sunset below the tide table. Missing times display as `--:--`.

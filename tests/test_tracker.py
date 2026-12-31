@@ -341,8 +341,9 @@ class OneShotTests(unittest.TestCase):
         image = display.blank_canvas()
         draw = tracker.ImageDraw.Draw(image)
         with patch.object(draw, "text", wraps=draw.text) as text:
-            tracker.graph(draw, start, now, end, observed, predicted, "metric", daily)
+            tracker.graph(draw, start, now, end, observed, predicted, daily)
             self.assertEqual(text.call_args.args[1], "16:00")
+            self.assertEqual([call.args[1] for call in text.call_args_list[:2]], ["Observed", "Predicted"])
         # Dots repeat every six pixels, shifted by three on alternate rows.
         for x in (402, 528, 678):
             self.assertEqual(image.getpixel((x, 400)), 0)
@@ -352,7 +353,7 @@ class OneShotTests(unittest.TestCase):
         for x in (390, 702):
             self.assertNotEqual(image.getpixel((x, 400)), 0, x)
         dark = tuple(api.DailyForecast(0, 1, 0, "01d", sunset=at(i, 12)) for i in (1, 2))
-        tracker.graph(draw, start, now, end, observed, predicted, "metric", dark)
+        tracker.graph(draw, start, now, end, observed, predicted, dark)
         self.assertEqual(image.getpixel((318, 400)), 0)
         self.assertNotEqual(image.getpixel((342, 400)), 0)
 
@@ -362,7 +363,7 @@ class OneShotTests(unittest.TestCase):
         image = display.blank_canvas()
         tracker.graph(tracker.ImageDraw.Draw(image), start, now, end,
                       [api.WaterLevel(start, 1), api.WaterLevel(now, 1)],
-                      [api.WaterLevel(now, 1), api.WaterLevel(end, 0)], "metric", daily)
+                      [api.WaterLevel(now, 1), api.WaterLevel(end, 0)], daily)
         self.assertNotEqual(image.getpixel((240, 400)), 0)
         self.assertEqual(image.getpixel((300, 400)), 0)
 
