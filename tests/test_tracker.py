@@ -190,7 +190,7 @@ class OneShotTests(unittest.TestCase):
             self.assertEqual(run_once.run(), 0)
             image = write.call_args.args[0]
             self.assertEqual(image.size, (800, 480))
-            # The last observation is an hour old. NOW must still be at 25%.
+            # The last observation is an hour old. The marker must still be at 25%.
             self.assertEqual(image.getpixel((355, 296)), 0)
             self.assertNotEqual(image.getpixel((355, 304)), 0)
             self.assertEqual(image.getpixel((355, 448)), 0)
@@ -305,6 +305,64 @@ class OneShotTests(unittest.TestCase):
                 getattr(panel, method).assert_called_once()
                 panel.display.assert_called_once_with(panel.getbuffer.return_value)
                 panel.sleep.assert_called_once()
+
+    def test_solar_events(self):
+        """Missing or unusable solar timestamps must not hide the weather."""
+        current = dict(temp=10, feels_like=9, wind_speed=3, sunrise=1800000000,
+                       weather=[dict(icon="01d", description="sunny")])
+        day = dict(temp=dict(min=3, max=12), pop=0, weather=current["weather"])
+        daily = [dict(day, sunset=1800043200), dict(day, sunrise=1800086400),
+                 dict(day, sunrise="bad", sunset=10**100)]
+        today, tomorrow, later = api.parse_weather(dict(current=current, daily=daily)).daily
+        self.assertEqual(today.sunrise.timestamp(), 1800000000)
+        self.assertEqual(today.sunset.timestamp(), 1800043200)
+        self.assertEqual(tomorrow.sunrise.timestamp(), 1800086400)
+        self.assertIsNone(tomorrow.sunset)
+        self.assertIsNone(later.sunrise)
+        self.assertIsNone(later.sunset)
+        draw = tracker.ImageDraw.Draw(display.blank_canvas())
+        self.enterContext(patch.object(draw, "text", wraps=draw.text))
+        tracker.tide_table(draw, [], today)
+        self.assertEqual(draw.text.call_args_list[-1].args[1],
+                         dt.datetime.fromtimestamp(1800043200).strftime("%H:%M"))
+        tracker.tide_table(draw, [], later)
+        self.assertEqual(draw.text.call_args_list[-1].args[1], "--:--")
+
+    def test_night_hatching(self):
+        """Check both sides of midnight, the time-only badge and a gap in observations."""
+        def at(day, hour):
+            """Use fixed local dates and UTC samples like the live chart."""
+            return dt.datetime(2026, 1, day, hour).astimezone(dt.timezone.utc)
+
+        start, now, end = at(1, 10), at(1, 16), at(2, 10)
+        daily = tuple(api.DailyForecast(0, 1, 0, "01d", at(i, 7), at(i, 18)) for i in (1, 2))
+        observed = [api.WaterLevel(start, 0), api.WaterLevel(at(1, 15), 1)]
+        predicted = [api.WaterLevel(now, 1), api.WaterLevel(end, 1)]
+        image = display.blank_canvas()
+        draw = tracker.ImageDraw.Draw(image)
+        with patch.object(draw, "text", wraps=draw.text) as text:
+            tracker.graph(draw, start, now, end, observed, predicted, "metric", daily)
+            self.assertEqual(text.call_args.args[1], "16:00")
+        # The hatch pattern hits pixels whose x + y is divisible by ten.
+        for x in (400, 530, 680):
+            self.assertEqual(image.getpixel((x, 400)), 0)
+            self.assertNotEqual(image.getpixel((x, 401)), 0)
+        for x in (390, 700):
+            self.assertNotEqual(image.getpixel((x, 400)), 0, x)
+        dark = tuple(api.DailyForecast(0, 1, 0, "01d", sunset=at(i, 12)) for i in (1, 2))
+        tracker.graph(draw, start, now, end, observed, predicted, "metric", dark)
+        self.assertEqual(image.getpixel((320, 400)), 0)
+        self.assertNotEqual(image.getpixel((340, 400)), 0)
+
+        # At 01:00 the observed window begins yesterday at 19:00.
+        start, now, end = at(1, 19), at(2, 1), at(2, 19)
+        daily = tuple(api.DailyForecast(0, 1, 0, "01d", at(i, 6), at(i, 21)) for i in (2, 3))
+        image = display.blank_canvas()
+        tracker.graph(tracker.ImageDraw.Draw(image), start, now, end,
+                      [api.WaterLevel(start, 1), api.WaterLevel(now, 1)],
+                      [api.WaterLevel(now, 1), api.WaterLevel(end, 0)], "metric", daily)
+        self.assertNotEqual(image.getpixel((240, 400)), 0)
+        self.assertEqual(image.getpixel((300, 400)), 0)
 
     def test_forecast_fields(self):
         """Keep weather values and the current icon separate from future icons."""

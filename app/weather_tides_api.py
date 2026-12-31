@@ -33,6 +33,8 @@ class DailyForecast:
     high: float
     precipitation: float
     icon: str
+    sunrise: dt.datetime | None = None
+    sunset: dt.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,16 @@ def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
     raise failure("Request failed", details) from None
 
 
+def solar_time(value: Any) -> dt.datetime | None:
+    """Keep optional solar events in UTC until display, tolerating missing polar events."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    try:
+        return dt.datetime.fromtimestamp(value, dt.timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
 def parse_weather(data: Payload) -> WeatherForecast:
     """Convert the provider's nested JSON into the fields used by the dashboard."""
     current = data["current"]
@@ -122,7 +134,13 @@ def parse_weather(data: Payload) -> WeatherForecast:
         day = data["daily"][i]
         # Today's column uses the current icon instead of the daily outlook.
         icon = day["weather"][0]["icon"] if i else report["icon"]
-        daily.append(DailyForecast(day["temp"]["min"], day["temp"]["max"], day["pop"], icon))
+        sunrise = solar_time(day.get("sunrise"))
+        sunset = solar_time(day.get("sunset"))
+        if i == 0:
+            sunrise = solar_time(current.get("sunrise")) or sunrise
+            sunset = solar_time(current.get("sunset")) or sunset
+        daily.append(DailyForecast(day["temp"]["min"], day["temp"]["max"], day["pop"],
+                                   icon, sunrise, sunset))
     forecast = WeatherForecast(
         temperature=current["temp"],
         feels_like=current["feels_like"],

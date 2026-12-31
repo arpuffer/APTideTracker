@@ -66,6 +66,12 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
 - `tide_tracker.py` uses Pillow, DejaVu Sans and assets/icons for the 800 × 480
   screen. The chart spans six hours of observations and 18 hours of six-minute
   NOAA predictions. A dashed line marks the refresh time at 25% of the plot.
+  The badge shows only HH:MM. The existing OpenWeather response supplies
+  sunrise and sunset below the tide table. Missing times display as `--:--`.
+  Diagonal hatching marks nighttime below each curve, leaving gaps between
+  series blank. Tomorrow's forecast supplies the next sunrise after midnight.
+  When the six-hour history reaches yesterday evening, use today's local
+  sunset as an estimate because One Call omits yesterday's events.
   Both series use the same MLLW scale. Chart requests use UTC and labels use
   Pi local time. Offline checks cover request windows and marker position.
   Verify legibility and the six-minute prediction request on the Pi.
