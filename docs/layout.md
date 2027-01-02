@@ -2,10 +2,10 @@
 
 | Checkout | Purpose |
 | --- | --- |
-| `app/` | One-shot launcher, dashboard, Wi-Fi setup, API and logging code |
+| `app/` | Launcher, recovery, dashboard, Wi-Fi setup, API and logging code |
 | `assets/icons/` | Weather icons |
 | `lib/waveshare_epd/` | Bundled Waveshare driver and native libraries |
-| `scripts/` | Pi command wrapper, `installation_helpers.py`, optional watchdog and USB console |
+| `scripts/` | Pi command wrapper, systemd units, `installation_helpers.py`, optional watchdog and USB console |
 | `tests/` | Offline unittest suite |
 | `config.example.json` | Development template with no credentials |
 | `install.sh`, `uninstall.sh` | Installation and purge entry points |
@@ -34,4 +34,4 @@ For standalone setup with both QR screens, run `cd /opt/aptidetracker && sudo py
 
 Icons remain in `/opt/aptidetracker/images/icon/`, drivers in
 `/opt/aptidetracker/lib/`, configuration in `/etc/aptidetracker/config.json`
-and logs in `/var/log/aptidetracker/`.
+with private recovery files beside it and logs in `/var/log/aptidetracker/`.

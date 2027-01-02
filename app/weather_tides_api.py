@@ -2,6 +2,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 import datetime as dt
+from email.utils import parsedate_to_datetime
 import math
 import time
 from pprint import pprint
@@ -11,7 +12,7 @@ import requests
 
 from . import api_log
 from .errors import DataError, TideError, TrackerError, WeatherError
-from .runtime import read_config
+from .runtime import ICON_DIR, read_config
 
 GEOCODE = "https://api.openweathermap.org/geo/1.0/reverse"
 STATIONS = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json"
@@ -98,13 +99,22 @@ def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
             time.sleep(0.3 * 2 ** (attempt - 1))
             continue
         except DataError as exc:
+            if response is not None:
+                exc.status = response.status_code
+                if exc.status == 429:
+                    delay = response.headers.get("Retry-After", "")
+                    try:
+                        exc.retry_at = (time.time() + int(delay) if delay.isdigit()
+                                        else parsedate_to_datetime(delay).timestamp())
+                    except (ValueError, OverflowError, TypeError, OSError):
+                        pass
             exc.details = api_log.record(url, params, headers, response, attempt, started, exc)
             raise
 
         # Keep HTTP context until the caller has validated the product.
         try:
             result = parse(data) if parse else data
-        except (DataError, KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+        except (DataError, KeyError, IndexError, ValueError, TypeError, AttributeError, OverflowError) as exc:
             details = api_log.record(url, params, headers, response, attempt, started, exc)
             if isinstance(exc, DataError):
                 exc.details = details
@@ -112,7 +122,9 @@ def fetch(url: str, params: Payload, headers: dict[str, str] | None = None,
             raise failure("Invalid response data", details) from None
         api_log.record(url, params, headers, response, attempt, started)
         return result
-    raise failure("Request failed", details) from None
+    error = failure("Request failed", details)
+    error.transport = response is None
+    raise error from None
 
 
 def solar_time(value: Any) -> dt.datetime | None:
@@ -154,7 +166,9 @@ def parse_weather(data: Payload) -> WeatherForecast:
         values.extend((item.low, item.high, item.precipitation))
     if not all(math.isfinite(value) for value in values):
         raise WeatherError("Invalid weather values")
-    if not isinstance(forecast.description, str) or any(not isinstance(d.icon, str) for d in daily):
+    if not isinstance(forecast.description, str) or any(
+            not isinstance(d.icon, str) or len(d.icon) != 3 or not d.icon[:2].isdigit()
+            or not (ICON_DIR / (d.icon + ".png")).is_file() for d in daily):
         raise WeatherError("Invalid weather description or icon")
     return forecast
 

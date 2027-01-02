@@ -24,7 +24,7 @@ PACKAGES = ("dnsmasq-base", "iw", "python3-qrcode", "python3-pil", "python3-requ
             "fonts-dejavu-core", "python3-spidev", "python3-gpiozero")
 
 
-MODULES = ("__init__", "api_log", "display", "errors", "location", "run_once", "runtime",
+MODULES = ("__init__", "api_log", "display", "errors", "location", "recovery", "run_once", "runtime",
            "setup_wifi", "tide_tracker", "weather_tides_api")
 OLD_FILES = ("maintenance.py", "api_log.py", "run_once.py", "runtime.py",
              "setup_wifi.py", "tide_tracker.py", "weather_tides_api.py")
@@ -32,11 +32,20 @@ ICONS = ("01", "02", "03", "04", "09", "10", "11", "13", "50")
 APP = Path("opt/aptidetracker")
 LAUNCHER = Path("usr/local/bin/aptidetracker")
 SETTINGS = Path("etc/aptidetracker")
+UNITS = tuple(Path("etc/systemd/system") / f"aptidetracker.{kind}" for kind in ("timer", "service"))
 LOGS = Path("var/log/aptidetracker")
+
+
+def managed_units(root):
+    """Recognize only units installed by this project."""
+    return [unit for unit in UNITS if (root / unit).is_file()
+            and (root / unit).read_bytes().startswith(b"# Managed by Tide Tracker Pi\n")]
 
 
 def files():
     """Map checkout files to installed paths without including local credentials."""
+    for unit in UNITS:
+        yield Path("scripts") / unit.name, unit, 0o644
     yield Path("LICENSE"), APP / "LICENSE", 0o644
     yield Path("uninstall.sh"), APP / "uninstall.sh", 0o755
     for name, mode in (("installation_helpers.py", 0o644), ("install_mitigations.py", 0o755)):
@@ -138,6 +147,10 @@ def install(root, source, *, staged):
     check_paths(root, [*payload, *obsolete, SETTINGS / "config.json",
                        SETTINGS / "added-packages", LOGS])
     with installation_lock(folder):
+        managed = managed_units(root)
+        for unit in UNITS:
+            if (root / unit).exists() and unit not in managed:
+                raise SystemExit(f"Existing systemd unit is not managed by Tide Tracker: {unit}")
         if config.exists():
             try:
                 settings = json.loads(config.read_text(encoding="utf-8"))
@@ -164,6 +177,8 @@ def install(root, source, *, staged):
                     replace_file(root / path, None, 0, rollback, cleanup)
             rollback.pop_all()
 
+    if not staged and root == ROOT:
+        subprocess.run(["systemctl", "daemon-reload"], check=True)
     print(f"Installed in {root / APP}. No setup or refresh was started.")
     if reboot:
         print("Run sudo reboot before setup, then verify with ls -l /dev/spidev0.0")
@@ -251,13 +266,15 @@ def purge(root, keep_packages=False, *, staged=False):
     app = root / APP
     logs = root / LOGS
     launcher = root / LAUNCHER
-    check_paths(root, [SETTINGS, APP, LOGS, LAUNCHER, SETTINGS / "added-packages"])
+    check_paths(root, [*UNITS, SETTINGS, APP, LOGS, LAUNCHER, SETTINGS / "added-packages"])
     if launcher.exists() and not (app / "uninstall.sh").is_file():
         raise SystemExit("Existing launcher has no matching Tide Tracker installation.")
     check_paths(root, [install_mitigations.CHECK, install_mitigations.JOB,
                        Path("etc/NetworkManager/system-connections"),
                        Path("run/NetworkManager/system-connections")])
-    if not (folder.exists() or app.exists() or launcher.exists() or logs.exists() or any(profiles(root))):
+    units = managed_units(root)
+    if not (folder.exists() or app.exists() or launcher.exists() or logs.exists()
+            or units or any(profiles(root))):
         install_mitigations.remove(root)
         print("Tide Tracker is already absent.")
         return
@@ -277,6 +294,12 @@ def purge(root, keep_packages=False, *, staged=False):
             if uid in loaded:
                 subprocess.run(["nmcli", "connection", "delete", "uuid", uid], check=True)
             path.unlink(missing_ok=True)
+        if not staged and root == ROOT and UNITS[0] in units:
+            subprocess.run(["systemctl", "disable", "--now", "aptidetracker.timer"], check=True)
+        for unit in units:
+            (root / unit).unlink(missing_ok=True)
+        if units and not staged and root == ROOT:
+            subprocess.run(["systemctl", "daemon-reload"], check=True)
         launcher.unlink(missing_ok=True)
         if app.exists():
             shutil.rmtree(app)

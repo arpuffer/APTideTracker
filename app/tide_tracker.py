@@ -3,16 +3,17 @@
 Based on the TideTracker display by Sam Baker.
 """
 import datetime as dt
+import hashlib
 import re
 import sys
 import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
 
-from . import display, location, runtime
+from . import display, recovery, runtime
 from . import weather_tides_api as api
 from .display import font, label
-from .errors import DataError, TrackerError
+from .errors import TrackerError
 
 
 HISTORY = dt.timedelta(hours=6)
@@ -53,7 +54,7 @@ def weather(canvas: Image.Image, draw: ImageDraw.ImageDraw, config: runtime.Conf
     draw.line((25, 239, 775, 239), fill=0, width=3)
 
 
-def tide_table(draw: ImageDraw.ImageDraw, tides: list[api.TideEvent], today: api.DailyForecast) -> None:
+def tide_table(draw: ImageDraw.ImageDraw, tides: list[api.TideEvent], today: api.DailyForecast | None) -> None:
     """Keep the solar rows fixed below the variable number of high and low tides."""
     label(draw, 80, 255, "Tides", 20, 150)
     spacing = min(24, 102 // max(1, len(tides)))
@@ -61,6 +62,8 @@ def tide_table(draw: ImageDraw.ImageDraw, tides: list[api.TideEvent], today: api
         symbol = "▲" if kind == "H" else "▼"
         label(draw, 80, 289 + i * spacing, f"{symbol}  {when:%H:%M}", min(17, spacing - 1))
     draw.line((20, 394, 140, 394), fill=0)
+    if not today:
+        return
     for y, name, event in ((407, "Sunrise", today.sunrise), (433, "Sunset", today.sunset)):
         clock = event.astimezone().strftime("%H:%M") if event else "--:--"
         draw.text((17, y), name, anchor="lt", font=font(17), fill=0)
@@ -93,7 +96,7 @@ def graph(draw: ImageDraw.ImageDraw, start: dt.datetime, now: dt.datetime, end: 
     # Compare absolute times across midnight and daylight saving transitions.
     night = set()
     today = now.astimezone().date()
-    for x in range(left, right):
+    for x in range(left, right) if daily else ():
         when = start + (end - start) * ((x - left) / (right - left))
         local = when.astimezone()
         index = (local.date() - today).days
@@ -126,6 +129,8 @@ def graph(draw: ImageDraw.ImageDraw, start: dt.datetime, now: dt.datetime, end: 
 
     # Keep the two series separate. The last measurement can lag the forecast.
     for series in (observed, predicted):
+        if len(series) < 2:
+            continue
         path = [(x_at(t), bottom - round((bottom-top) * (v-low)/(high-low)))
                 for t, v in series]
         hatch_night(draw, path, bottom, night)
@@ -206,37 +211,69 @@ def error_screen(draw: ImageDraw.ImageDraw, source: str, reason: str,
     label(draw, 400, 454, footer, 16, 760)
 
 
-def main() -> int:
-    """Render one complete update or a single error screen and return status."""
-    config = runtime.read_config()
+def dashboard(config, state, cache, now):
+    """Keep both halves independent and mark snapshots with their original time."""
     canvas = display.blank_canvas()
     draw = ImageDraw.Draw(canvas)
-    status = 0
-    source = "Location"
-    try:
-        config = location.resolve(config)
-        source = "Weather"
-        now = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
-        start = now - HISTORY
-        end = now + OUTLOOK
-        forecast = api.onecall()
-        weather(canvas, draw, config, forecast, now)
-        source = "Water level"
-        observed = api.chart_levels(start, now)
-        source = "Tide prediction"
-        predicted = api.chart_levels(now, end, predicted=True)
-        graph(draw, start, now, end, observed, predicted, forecast.daily)
-        tide_table(draw, api.tides(), forecast.daily[0])
-    except (DataError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
-        status = 1
-        reason = str(exc) if isinstance(exc, DataError) else type(exc).__name__
-        print(f"{source} failed ({reason})", file=sys.stderr)
-        error_screen(draw, source, reason, getattr(exc, "details", None))
+    forecast = recovery.restore("weather", cache.get("weather"), now)
+    tides = recovery.restore("tides", cache.get("tides"), now)
+    network = state.get("network", {}).get("category")
+    for key, data, y in (("weather", forecast, 0), ("tides", tides, 240)):
+        problem = state.get(key, {}).get("category") or network
+        credentials = problem == "credentials"
+        if credentials:
+            problem = "Check OpenWeather key and access"
+        elif network and problem in ("wifi", "internet", "unreachable"):
+            problem = "Wi-Fi disconnected" if network == "wifi" else "Internet unavailable"
+        if not data:
+            label(draw, 400, y + 85, f"{key.title()}: {problem or 'unavailable'}", 26, 760)
+            hint = ("Run sudo aptidetracker --setup on the Pi" if credentials
+                    else "Check Wi-Fi and settings. Run sudo aptidetracker to retry.")
+            label(draw, 400, y + 135, hint, 18, 760)
+            continue
+        stamp = dt.datetime.fromtimestamp(cache[key]["time"], dt.timezone.utc)
+        try:
+            if key == "weather":
+                weather(canvas, draw, config, forecast, stamp)
+                if problem:
+                    draw.rectangle((0, 208, 398, 237), fill=0)
+                    label_text = f"Cached {stamp.astimezone():%H:%M} • {problem}"
+                    draw.text((199, 222), label_text, font=font(14), fill=255, anchor="mm")
+            else:
+                observed, predicted, events = tides
+                daily = forecast.daily if forecast else ()
+                if problem:
+                    predicted = [row for row in predicted if row.when >= now]
+                    events = [row for row in events if row.when >= now.astimezone().replace(tzinfo=None)]
+                anchor = stamp.replace(second=0, microsecond=0)
+                graph(draw, anchor - HISTORY, anchor, anchor + OUTLOOK, observed, predicted, daily)
+                tide_table(draw, events, daily[0] if daily else None)
+                if problem:
+                    draw.rectangle((405, 245, 775, 274), fill=0)
+                    draw.text((590, 260), f"Cached {stamp.astimezone():%H:%M} • {problem}",
+                              font=font(16), fill=255, anchor="mm")
+        except (ValueError, TypeError, IndexError, KeyError, OSError, AttributeError, OverflowError) as exc:
+            print(f"{key} drawing failed ({type(exc).__name__})", file=sys.stderr)
+            draw.rectangle((0, y, 799, y + 239), fill=255)
+            label(draw, 400, y + 100, f"{key.title()} unavailable", 24, 700)
+            state.setdefault(key, {})["category"] = "unavailable"
+    return canvas
+
+
+def main(scheduled: bool = False) -> int:
+    """Persist schedules before panel access and acknowledge only completed writes."""
+    state, cache = recovery.update(scheduled)
+    config = runtime.read_config()
+    canvas = dashboard(config, state, cache, dt.datetime.now(dt.timezone.utc))
+    digest = hashlib.sha256(canvas.tobytes()).hexdigest()
     if config.get("dry_run", False):
-        canvas.show()
-    else:
+        if not scheduled:
+            canvas.show()
+    elif state.get("panel") != digest:
         display.write_panel(canvas, fast=True)
-    return status
+        state["panel"] = digest
+        recovery.save(recovery.STATE, state)
+    return int(any(state.get(k, {}).get("category") for k in (*recovery.SOURCES, "network")))
 
 
 if __name__ == "__main__":

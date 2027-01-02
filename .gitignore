@@ -19,3 +19,6 @@ htmlcov/
 *~
 .vscode/
 .idea/
+
+/data_cache.json
+/failure_state.json

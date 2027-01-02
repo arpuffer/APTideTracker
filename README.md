@@ -1,6 +1,6 @@
 # Tide Tracker Pi
 
-One manual run shows weather, two upcoming forecasts, a tide chart and today's
+The tracker shows weather, two upcoming forecasts, a tide chart and today's
 high and low tides on a Waveshare 7.5-inch V2 monochrome panel. Sunrise and
 sunset appear below the tide times. Staggered dots under the curve mark
 nighttime. The black badge shows the last refresh time, with six hours of
@@ -57,7 +57,7 @@ sudo aptidetracker
 Installation alone starts nothing. It installs OS packages, copies the app to
 `/opt/aptidetracker`, and installs `/usr/local/bin/aptidetracker`. The private
 `/etc/aptidetracker/config.json` starts empty. Reinstalling preserves it.
-The installer never copies the checkout's config or changes existing jobs.
+The installer skips the checkout's config and keeps the timer's enablement state.
 Run the same command to upgrade. First let setup or refresh finish. The
 installer refuses malformed settings and skips APT when all dependencies
 are installed. If replacing files fails, it restores the previous files.
@@ -100,15 +100,44 @@ sudo aptidetracker --setup --console  # Print setup details instead of QR screen
 Console mode still uses the panel for the final refresh. To test only networking
 without the panel, run `cd /opt/aptidetracker && sudo python3 -m app.setup_wifi` locally.
 Leave the key blank to retain a saved key. Wi-Fi credentials stay in NetworkManager.
-The main installer leaves scheduling disabled.
+## Automatic startup and recovery on the Pi
+
+The first install leaves scheduling disabled. After testing the dashboard, use
+a local console to enable automatic updates. **Setup takes over wlan0 and can
+disconnect SSH.** Missing settings start setup immediately. The timer can also
+start setup after 12 hours of repeated OpenWeather access errors (401/403),
+failed Wi-Fi reconnections, or internet loss confirmed by NetworkManager and
+transport failures from both providers. Provider errors alone keep retrying.
+The portal waits for someone to complete setup.
+
+```sh
+sudo systemctl enable --now aptidetracker.timer
+systemctl list-timers aptidetracker.timer
+sudo journalctl -u aptidetracker.service -n 30
+```
+
+The timer starts 90 seconds after boot and checks deadlines about once a
+minute. Each healthy service refreshes every 15 minutes. Transient requests
+get up to three attempts. Failed services retry every five minutes for the
+first hour, then every 30 minutes. OpenWeather access errors retry hourly.
+A valid future HTTP 429 Retry-After deadline overrides the normal delay.
+Manual refreshes try both services immediately.
+
+Weather and tides update independently. A failed section shows its last good
+snapshot with a cache timestamp until six hours have elapsed or local midnight,
+whichever comes first. Cached tide charts retain the original time marker and
+omit elapsed predictions. Without weather, night shading and solar times are
+omitted. Identical images skip the physical write. Private files
+`data_cache.json` and `failure_state.json` beside the config survive reboot.
+Keep the Pi clock synchronized.
+
+Use `sudo systemctl disable --now aptidetracker.timer` to stop future runs.
+Let an active refresh or setup finish before upgrading or purging.
 
 ## API diagnostics on the Pi
 
-After an API failure the display shows the final attempt's local timestamp,
-service, HTTP status, duration, request URL with parameters, response text,
-headers and exception details. Long sections end in `...` to fit the panel.
-The footer gives the log location or indicates that logging failed. Coordinates
-and the NOAA user agent may be visible on the panel until the next refresh.
+The panel shows a brief warning for the affected section. Detailed request
+and response diagnostics stay in the redacted log.
 
 Each failed NOAA or OpenWeather attempt writes a JSON line to
 `/var/log/aptidetracker/api-errors.log`. To inspect the most recent failure, run
@@ -169,7 +198,8 @@ sudo ./uninstall.sh --purge
 For installations made with this version you can also run
 `sudo /opt/aptidetracker/uninstall.sh --purge` without the checkout.
 
-This removes the launcher, installed application, private settings (including
+This removes the managed timer and service, launcher, application, cache,
+failure history, private settings (including
 the API key), and matching Tide Tracker home and hotspot profiles. It leaves
 the source checkout alone. The installer records packages added during its
 APT transaction in `/etc/aptidetracker/added-packages` across reinstalls.

@@ -44,15 +44,15 @@ def read_config() -> Config:
 def save_config(data: Config) -> None:
     """Replace atomically and retain the tracker user's access after sudo."""
     try:
-        _replace_config(data)
+        replace_json(CONFIG_PATH, data)
     except OSError as exc:
         raise ConfigurationError("Cannot save config.json") from exc
 
 
-def _replace_config(data: Config) -> None:
+def replace_json(destination: Path, data: Config) -> None:
     """Write a private temporary file on the same filesystem as the config."""
     owner = CONFIG_PATH.stat() if CONFIG_PATH.exists() else CONFIG_PATH.parent.stat()
-    fd, name = tempfile.mkstemp(dir=CONFIG_PATH.parent)
+    fd, name = tempfile.mkstemp(dir=destination.parent)
     path = Path(name)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
@@ -61,7 +61,7 @@ def _replace_config(data: Config) -> None:
             out.flush()
             os.fsync(out.fileno())
         os.chown(path, owner.st_uid, owner.st_gid)
-        os.replace(path, CONFIG_PATH)
+        os.replace(path, destination)
     finally:
         path.unlink(missing_ok=True)
 

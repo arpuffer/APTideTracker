@@ -25,6 +25,9 @@ class DataError(TrackerError):
         """Keep diagnostics separate from the short console message."""
         super().__init__(message)
         self.details = details
+        self.status: int | None = None
+        self.retry_at = 0.0
+        self.transport = False
 
 
 class WeatherError(DataError):

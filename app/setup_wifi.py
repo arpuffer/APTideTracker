@@ -346,7 +346,12 @@ def configure(show_display: bool) -> None:
     if show_display and not shutil.which("iw"):
         raise SystemExit("Install iw to detect connected Wi-Fi devices.")
     try:
+        # Setup replaces the dashboard. A failed session must also force a redraw.
+        state = runtime.CONFIG_PATH.with_name("failure_state.json")
+        if show_display:
+            state.unlink(missing_ok=True)
         _configure(show_display)
+        state.unlink(missing_ok=True)
     except (subprocess.SubprocessError, OSError) as exc:
         raise NetworkSetupError("Wi-Fi setup failed. Check wlan0 and NetworkManager.") from exc
 

@@ -6,7 +6,7 @@ The device shows local weather, forecasts, a tide graph and high/low tide times
 on e-paper. The immediate task is to test onboarding on a real Pi Zero 2 W.
 
 The original Windows handoff was based on eb8ed74. The WSL branch
-`develop-gpt` started from 6b488b1. Tracker refreshes remain manual. Wi-Fi recovery is opt-in.
+`develop-gpt` started from 6b488b1. Scheduled refresh and recovery are opt-in.
 See [README.md](README.md) for installation and invocation.
 
 ## Current code
@@ -48,9 +48,7 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
   of successes requires `APTIDETRACKER_API_DEBUG=1`. Logs have redacted
   credential fields, a 64 KiB body cap and five 5 MiB backups. Purge removes
   installed logs. Offline fixtures cover redaction, retries, rollover and
-  write failures. The EPD uses the last failed attempt's redacted record in
-  memory, including when disk logging fails. It shortens long fields to fit
-  17 detail rows. Text bounds and redaction were tested offline. Confirm
+  write failures. The dashboard shows a brief warning per source. Confirm
   readability and live provider errors on the Pi when available.
 - `weather_tides_api.py` uses Requests directly for OpenWeather and NOAA CO-OPS.
   The dashboard receives immutable WeatherForecast and DailyForecast records
@@ -76,7 +74,7 @@ Confirm `git check-ignore config.json` succeeds before adding real credentials.
   Both series use the same MLLW scale. Chart requests use UTC and labels use
   Pi local time. Offline checks cover request windows and marker position.
   Verify legibility and the six-minute prediction request on the Pi.
-  A failed data source produces one error screen and a nonzero exit.
+  Manual refresh exits nonzero on partial or complete data failure.
 - The bundled Waveshare driver bounds busy-pin polls and powers down on exhaustion.
 
 ## Optional USB console
@@ -146,8 +144,8 @@ intersects active NOAA water-level stations with reference prediction stations
 (type R), then uses great-circle distance. The portal accepts coordinates only for location.
 Changing them in setup clears both saved results and the cache. Wi-Fi-only
 changes preserve them. Manual overrides remain available in config.json.
-The lookup runs under the tracker lock and saves both results atomically.
-Failure leaves the saved setup intact for a later manual retry. Offline fixtures
+The tracker resolves and atomically saves each lookup independently under
+the shared lock. A failed lookup leaves the other result usable. Offline fixtures
 cover selection, overrides, caching and failures. Verify the selected place,
 gauge and data products on the Pi with live services in phase 7.
 
@@ -157,11 +155,30 @@ gauge and data products on the Pi with live services in phase 7.
 6. Add automated testing through GitHub Actions.
 7. Run regression tests on the Raspberry Pi.
 
-## Deferred until after manual testing
+## Scheduled recovery
 
-No scheduled tracker refresh, startup integration or persistent failure state. Future work includes automatic startup and setup after 12 continuous
-hours of unresolved Wi-Fi, internet, tide or weather failure. Recovery of one
-service should not reset another service's failure history.
+The installer supplies opt-in systemd units. See README for enablement.
+The timer checks deadlines every minute starting 90 seconds after boot.
+`app/recovery.py` saves validated weather and NOAA snapshots in data_cache.json
+and per-source retry times, failure categories and the last successful panel
+digest in failure_state.json beside config.json. Healthy requests run every
+15 minutes. Failed requests retry after 5 minutes, then 30 minutes after
+the first hour. OpenWeather 401/403 retries hourly and 429 honors Retry-After.
+Snapshots expire after six hours or at local midnight. The dashboard skips
+identical physical transfers and marks cached sections with the snapshot time.
+
+Scheduled runs try to reconnect disconnected wlan0. Setup follows 12 hours of
+confirmed failed reconnections, limited connectivity with both providers
+unreachable, or OpenWeather access denial. Unknown connectivity and provider
+outages alone cannot trigger setup. Manual runs bypass deadlines and do not
+initiate failure-based setup. The separate cron watchdog remains optional.
+
+Offline tests exercise retry timing, partial rendering, cache expiry, unchanged
+panel suppression, setup thresholds and staged unit install/upgrade/purge.
+On the Pi, use an independent console and verify boot timing, clock sync,
+NetworkManager connectivity reporting, reconnection, live error handling,
+cache labels, panel sleep and return from automatic setup. Confirm the timer
+remains enabled after reboot. Disable it before manual hardware checks.
 
 ## Verification and next steps
 

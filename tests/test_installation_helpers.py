@@ -161,12 +161,23 @@ assert "lib.waveshare_epd.epdconfig" not in sys.modules
                 installation_helpers.install_packages(self.settings)
         self.assertEqual(installation_helpers.recorded(self.settings), {"iw:armhf"})
 
+    def test_custom_unit(self):
+        """Refuse to replace an unrelated timer and leave it intact on purge."""
+        timer = self.root / "etc/systemd/system/aptidetracker.timer"
+        timer.write_text("# custom")
+        with self.assertRaisesRegex(SystemExit, "systemd unit"):
+            installation_helpers.install(self.root, Path.cwd(), staged=True)
+        installation_helpers.purge(self.root, staged=True)
+        self.assertEqual(timer.read_text(), "# custom")
+
     def test_staged_purge(self):
         """The installed copy can remove a test tree without calling host tools."""
         _, home = self.profile("etc", "TideTracker-Home")
         (self.settings / "added-packages").write_text("iw:armhf\n")
+        units = [self.root / unit for unit in installation_helpers.UNITS]
+        self.assertTrue(all(path.is_file() for path in units))
         subprocess.run([self.app / "uninstall.sh", "--purge", "--stage", self.root], check=True)
-        for path in (home, self.app, self.launcher, self.settings):
+        for path in (home, self.app, self.launcher, self.settings, *units):
             self.assertFalse(path.exists())
 
     @patch("scripts.installation_helpers.install_packages")

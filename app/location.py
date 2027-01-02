@@ -59,7 +59,7 @@ def nearest_station(config: runtime.Config) -> str:
     return api.fetch(api.STATIONS, {"type": "tidepredictions"}, headers, parse=closest)
 
 
-def resolve(config: runtime.Config) -> runtime.Config:
+def resolve(config: runtime.Config, only: str | None = None) -> runtime.Config:
     """Cache automatic results and keep independent manual overrides across moves."""
     cache = config.get("location_lookup")
     if not isinstance(cache, dict):
@@ -70,6 +70,12 @@ def resolve(config: runtime.Config) -> runtime.Config:
     for field, lookup in (("location_name", place_name), ("noaa_station_id", nearest_station)):
         value = config.get(field, "").strip()
         if value and value != cache.get(field):
+            continue
+        if only and only != field:
+            if value and cache.get("coordinates") == coords:
+                automatic[field] = value
+            elif value:
+                updated[field] = ""
             continue
         if not value or cache.get("coordinates") != coords:
             updated[field] = lookup(config)

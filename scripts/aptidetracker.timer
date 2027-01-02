@@ -1,0 +1,11 @@
+# Managed by Tide Tracker Pi
+[Unit]
+Description=Check Tide Tracker refresh deadlines
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

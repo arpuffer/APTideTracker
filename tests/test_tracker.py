@@ -116,10 +116,11 @@ class OneShotTests(unittest.TestCase):
             get.return_value._content = b'[]'
             self.assertEqual(run_once.run(), 1)
             self.assertNotIn(config[setup.KEY], (runtime.LOG_DIR / "api-errors.log").read_text())
-            get.return_value.json = MagicMock(side_effect=[[{"name": "Harbor"}], {"stations": []}])
+            get.return_value.json = MagicMock(side_effect=[[{"name": "Harbor"}], {}, {"stations": []}])
             self.assertEqual(run_once.run(), 1)
-            self.assertEqual(runtime.read_config(), config)
-            self.assertEqual(write.call_count, 2)
+            self.assertEqual(runtime.read_config()["location_name"], "Harbor")
+            self.assertFalse(runtime.read_config()["noaa_station_id"])
+            self.assertEqual(write.call_count, 1)
             configure.assert_not_called()
 
     def test_entry(self):
@@ -207,11 +208,39 @@ class OneShotTests(unittest.TestCase):
             self.assertEqual(get.call_args.kwargs["headers"]["User-Agent"], "Test")
             self.assertEqual(get.call_args.kwargs["params"]["station"], "00123")
             self.assertEqual(get.call_args.kwargs["params"]["units"], "metric")
-            for responses in ([{}], [forecast, {}], [forecast, levels, {}],
+            for responses in ([{}, levels, predictions, tides], [forecast, {}], [forecast, levels, {}],
                               [forecast, levels, predictions, {}]):
                 get.return_value.json.side_effect = responses
                 self.assertEqual(run_once.run(), 1)
+            self.assertEqual(write.call_count, 3)
+            # Both cached halves remain usable and recover independently.
+            get.return_value.json.side_effect = [{}, {}]
+            with patch.object(tracker, "weather", wraps=tracker.weather) as weather, \
+                    patch.object(tracker, "graph", wraps=tracker.graph) as graph:
+                self.assertEqual(run_once.run(), 1)
+                weather.assert_called_once()
+                graph.assert_called_once()
+            get.return_value.json.side_effect = [forecast, levels, predictions, tides]
+            self.assertEqual(run_once.run(), 0)
             self.assertEqual(write.call_count, 5)
+
+    def test_tides_without_weather(self):
+        """Render NOAA data on a cold start with rejected weather credentials."""
+        runtime.save_config(self.data)
+        now = dt.datetime.now(dt.timezone.utc)
+        points = [api.WaterLevel(now + dt.timedelta(minutes=i), i) for i in (-6, 0, 6)]
+        rejected = api.requests.Response()
+        rejected.status_code = 401
+        rejected._content = b"{}"
+        with (patch.object(api.requests, "get", return_value=rejected),
+              patch.object(api, "chart_levels", side_effect=[points[:2], points[1:]]),
+              patch.object(api, "tides", return_value=[api.TideEvent(dt.datetime.now(), "H")]),
+              patch.object(display, "write_panel") as write,
+              patch.object(tracker, "tide_table", wraps=tracker.tide_table) as table):
+            self.assertEqual(run_once.run(), 1)
+            table.assert_called_once()
+            self.assertIsNone(table.call_args.args[2])
+            self.assertEqual(write.call_args.args[0].getpixel((355, 448)), 0)
 
     def test_install(self):
         """Stage twice and confirm private config persists through installation."""

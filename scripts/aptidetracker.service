@@ -1,0 +1,9 @@
+# Managed by Tide Tracker Pi
+[Unit]
+Description=Tide Tracker scheduled refresh and recovery
+After=NetworkManager.service time-sync.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/aptidetracker --scheduled
+TimeoutStartSec=infinity
